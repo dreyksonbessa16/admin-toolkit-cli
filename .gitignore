@@ -1,0 +1,23 @@
+# Arquivos temporários
+*.tmp
+*.temp
+*~
+# Diretórios de arquivos temporários
+.tmp/
+.temp/
+
+# Arquivos de log
+*.log
+logs/
+*.log.*
+
+# Arquivos de ambiente
+.env
+.env.*
+!.env.example
+
+# Resultados de testes
+test-results/
+coverage/
+*.test-output
+bats.log
