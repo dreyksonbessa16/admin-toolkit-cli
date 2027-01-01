@@ -120,7 +120,13 @@ class AtkApp(App[None]):
     def executar_comando_bash(self, script: str, *args: str) -> subprocess.CompletedProcess:
         """Chama um script Bash por subprocesso, passando argumentos como array.
 
-        Nunca monta comandos por concatenação de strings.
+        Nunca monta comandos por concatenação de strings. Cada argumento permanece
+        separado, inclusive quando contém espaços ou caracteres especiais.
+
+        Exemplo de uso na interface:
+            resultado = self.executar_comando_bash("dispatcher.sh", "listar")
+            if resultado.returncode != 0:
+                self.notify(f"Erro: {resultado.stderr}", severity="error")
         """
         project_root = os.environ.get("ATK_PROJECT_ROOT", ".")
         caminho_script = os.path.join(project_root, "src", "core", script)
@@ -130,13 +136,23 @@ class AtkApp(App[None]):
         ambiente["ATK_LOG_FILE"] = self.log_file
         ambiente["ATK_EXECUTION_MODE"] = self.execution_mode
 
-        return subprocess.run(
+        resultado = subprocess.run(
             [caminho_script, *args],
             capture_output=True,
             text=True,
             check=False,
             env=ambiente,
         )
+
+        # Tratamento explícito do código de saída do subprocesso.
+        if resultado.returncode != 0:
+            self.notify(
+                f"Comando '{script}' falhou (código {resultado.returncode})",
+                severity="error",
+                timeout=5,
+            )
+
+        return resultado
 
     def action_sair(self) -> None:
         """Encerra a aplicação de forma controlada."""
