@@ -34,6 +34,11 @@ class AtkApp(App[None]):
 
     CSS_PATH = str(Path(__file__).resolve().parent / "styles" / "app.css")
 
+    BINDINGS = [
+        ("ctrl+c", "sair", "Encerrar aplicação"),
+        ("q", "sair", "Sair da aplicação"),
+    ]
+
     def __init__(self) -> None:
         super().__init__()
         self.session_id = os.environ.get("ATK_SESSION_ID", "desconhecida")
@@ -72,6 +77,10 @@ class AtkApp(App[None]):
             check=False,
             env=ambiente,
         )
+
+    def action_sair(self) -> None:
+        """Encerra a aplicação de forma controlada."""
+        self.exit()
 
 
 def main() -> None:
