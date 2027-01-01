@@ -52,8 +52,14 @@ main() {
                 exit 1
             fi
 
-            # A TUI será implementada nos próximos tickets (Python + Textual).
-            echo "Núcleo inicializado. Pronto para abrir a TUI (implementação nos próximos tickets)." >&2
+            # Propaga variáveis de sessão para a interface Python.
+            export ATK_SESSION_ID="${ATK_SESSION_ID:-}"
+            export ATK_LOG_FILE="${ATK_LOG_FILE:-}"
+            export ATK_EXECUTION_MODE="tui"
+            export ATK_PROJECT_ROOT="${ATK_PROJECT_ROOT:-}"
+
+            # Inicializa a TUI (Python + Textual).
+            python3 "${SCRIPT_DIR}/src/ui/main.py"
             ;;
         *)
             echo "Erro: argumento não reconhecido: ${1}" >&2

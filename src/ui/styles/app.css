@@ -1,0 +1,29 @@
+/* Estilos globais da interface ATK */
+
+Screen {
+    background: $background;
+}
+
+Header {
+    color: $text;
+    background: $surface;
+}
+
+Footer {
+    color: $text;
+    background: $surface;
+}
+
+#container-principal {
+    align: center middle;
+    height: 100%;
+    width: 100%;
+}
+
+#conteudo {
+    width: 60;
+    height: auto;
+    padding: 2;
+    background: $surface;
+    border: round $primary;
+}
