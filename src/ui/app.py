@@ -147,15 +147,16 @@ class AdminToolkitApp(App[None]):
         conteudo = self.query_one("#info_conteudo", Static)
 
         if item == "Visão geral":
-            so = get_os()
-            memoria = get_memory()
-            ssh_texto, ssh_cor = get_ssh_status()
-            conteudo.update(
-                f"[bold #EDEDED]INFORMAÇÕES[/]\n\n"
-                f"[{ssh_cor}]●[/] Sistema operacional\n{so}\n\n"
-                f"[#65D6AD]●[/] Memória\n{memoria}\n\n"
-                f"[{ssh_cor}]●[/] SSH\n{ssh_texto}"
-            )
+            resultado = self.executar_comando_bash("dispatcher.sh", "info-sistema")
+            if resultado.returncode == 0:
+                relatorio = resultado.stdout.strip()
+                conteudo.update(relatorio)
+            else:
+                conteudo.update(
+                    f"[bold #FF5555]Erro ao carregar informações do sistema[/]\n\n"
+                    f"Código de saída: {resultado.returncode}\n"
+                    f"{resultado.stderr.strip()}"
+                )
         else:
             conteudo.update(
                 f"[bold #EDEDED]{item.upper()}[/]\n\nEm construção"
