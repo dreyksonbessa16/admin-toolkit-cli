@@ -5,6 +5,7 @@
 # Não é uma "ferramenta" administrativa. É um utilitário de consulta
 # que gera o relatório System Details Report.
 # É chamado diretamente pelo entrypoint ./atk visao-geral.
+# Suporta --json para saída em formato JSON.
 
 set -euo pipefail
 
@@ -23,11 +24,6 @@ obter_valor_arquivo() {
 obter_linha_comando() {
     local comando="$1"
     ${comando} 2>/dev/null | head -n1 || echo "(null)"
-}
-
-obter_todos_linhas_comando() {
-    local comando="$1"
-    ${comando} 2>/dev/null || echo "(null)"
 }
 
 # ── Informações de hardware ───────────────────────────────────────
@@ -51,6 +47,14 @@ obter_memoria_gi() {
         memoria_gib="$(awk -v bytes="${memoria_bytes}" 'BEGIN { printf "%.1f", bytes / 1024 / 1024 }')"
         echo "${memoria_gib} GiB"
     fi
+}
+
+obter_memoria_bytes() {
+    grep -i MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}' || echo "0"
+}
+
+obter_memoria_usada_bytes() {
+    grep -i MemAvailable /proc/meminfo 2>/dev/null | awk '{print $2}' || echo "0"
 }
 
 obter_processador_completo() {
@@ -92,6 +96,14 @@ obter_capacidade_disco() {
     else
         echo "${capacidade}"
     fi
+}
+
+obter_capacidade_disco_bytes() {
+    df -B1 / 2>/dev/null | tail -n1 | awk '{print $2}' || echo "0"
+}
+
+obter_capacidade_disco_usada_bytes() {
+    df -B1 / 2>/dev/null | tail -n1 | awk '{print $3}' || echo "0"
 }
 
 obter_versao_firmware() {
@@ -147,8 +159,59 @@ obter_versao_kernel() {
     uname -r 2>/dev/null || echo "(null)"
 }
 
+obter_tempo_ligado() {
+    local segundos
+    segundos="$(cat /proc/uptime 2>/dev/null | awk '{print $1}' || echo "0")"
+    segundos="${segundos%.*}"
+    if [[ -z "${segundos}" || "${segundos}" == "0" ]]; then
+        echo "Indisponível"
+        return
+    fi
+    local dias horas minutos
+    dias=$((segundos / 86400))
+    horas=$(( (segundos % 86400) / 3600 ))
+    minutos=$(( (segundos % 3600) / 60 ))
+    local partes=()
+    if [ "$dias" -gt 0 ]; then
+        if [ "$dias" -gt 1 ]; then
+            partes+=("${dias} dias")
+        else
+            partes+=("${dias} dia")
+        fi
+    fi
+    if [ "$horas" -gt 0 ]; then
+        if [ "$horas" -gt 1 ]; then
+            partes+=("${horas} horas")
+        else
+            partes+=("${horas} hora")
+        fi
+    fi
+    if [ "$minutos" -gt 0 ] || [ ${#partes[@]} -eq 0 ]; then
+        if [ "$minutos" -gt 1 ]; then
+            partes+=("${minutos} minutos")
+        else
+            partes+=("${minutos} minuto")
+        fi
+    fi
+    if [ ${#partes[@]} -gt 0 ]; then
+        echo "${partes[*]}"
+    else
+        echo "0 minutos"
+    fi
+}
+
 obter_data_atual() {
     date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo "(null)"
+}
+
+obter_status_ssh() {
+    local resultado
+    resultado="$(systemctl is-active ssh 2>/dev/null || true)"
+    if [[ "${resultado}" == "active" ]]; then
+        echo "Ativo"
+    else
+        echo "Inativo"
+    fi
 }
 
 # ── Geração do relatório ────────────────────────────────────────────
@@ -165,7 +228,7 @@ gerar_relatorio() {
     placa2="$(obter_placas_video | sed -n '2p')"
     capacidade_disco="$(obter_capacidade_disco)"
 
-    local firmware nome_so build_so tipo_so gnome janelas kernel
+    local firmware nome_so build_so tipo_so gnome janelas kernel tempo_ligado ssh_status
     firmware="$(obter_versao_firmware)"
     nome_so="$(obter_nome_so)"
     build_so="$(obter_build_so)"
@@ -173,6 +236,8 @@ gerar_relatorio() {
     gnome="$(obter_versao_gnome)"
     janelas="$(obter_sistema_janelas)"
     kernel="$(obter_versao_kernel)"
+    tempo_ligado="$(obter_tempo_ligado)"
+    ssh_status="$(obter_status_ssh)"
 
     cat <<EOF
 # System Details Report
@@ -200,8 +265,72 @@ gerar_relatorio() {
 EOF
 }
 
+gerar_json() {
+    local modelo_hardware memoria processador placa1 placa2 capacidade_disco
+    modelo_hardware="$(obter_modelo_hardware)"
+    memoria="$(obter_memoria_gi)"
+    processador="$(obter_processador_completo)"
+    placa1="$(obter_placas_video | head -n1)"
+    placa2="$(obter_placas_video | sed -n '2p')"
+    capacidade_disco="$(obter_capacidade_disco)"
+
+    local firmware nome_so build_so tipo_so gnome janelas kernel tempo_ligado ssh_status
+    firmware="$(obter_versao_firmware)"
+    nome_so="$(obter_nome_so)"
+    build_so="$(obter_build_so)"
+    tipo_so="$(obter_tipo_so)"
+    gnome="$(obter_versao_gnome)"
+    janelas="$(obter_sistema_janelas)"
+    kernel="$(obter_versao_kernel)"
+    tempo_ligado="$(obter_tempo_ligado)"
+    ssh_status="$(obter_status_ssh)"
+
+    # Escapar strings para JSON
+    json_escape() {
+        local s="$1"
+        s="${s//\\/\\\\}"
+        s="${s//\"/\\\"}"
+        s="${s//$'\n'/\\n}"
+        s="${s//$'\t'/\\t}"
+        echo "${s}"
+    }
+
+    cat <<EOF
+{
+  "report_details": {
+    "date_generated": "$(json_escape "${data_atual}")"
+  },
+  "hardware": {
+    "model": "$(json_escape "${modelo_hardware}")",
+    "memory": "$(json_escape "${memoria}")",
+    "processor": "$(json_escape "${processador}")",
+    "graphics": "$(json_escape "${placa1}")",
+    "graphics_1": "$(json_escape "${placa2}")",
+    "disk_capacity": "$(json_escape "${capacidade_disco}")"
+  },
+  "software": {
+    "firmware_version": "$(json_escape "${firmware}")",
+    "os_name": "$(json_escape "${nome_so}")",
+    "os_build": "$(json_escape "${build_so}")",
+    "os_type": "$(json_escape "${tipo_so}")",
+    "gnome_version": "$(json_escape "${gnome}")",
+    "windowing_system": "$(json_escape "${janelas}")",
+    "kernel_version": "$(json_escape "${kernel}")"
+  },
+  "system_info": {
+    "uptime": "$(json_escape "${tempo_ligado}")",
+    "ssh": "$(json_escape "${ssh_status}")"
+  }
+}
+EOF
+}
+
 # ── Execução ────────────────────────────────────────────────────────
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    gerar_relatorio
+    if [[ "${1:-}" == "--json" ]]; then
+        gerar_json
+    else
+        gerar_relatorio
+    fi
 fi
