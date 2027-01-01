@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#
+# Admin Toolkit CLI (ATK) — ponto de entrada único
+# Uso: ./atk [--help | --version]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION_FILE="${SCRIPT_DIR}/VERSION"
+
+exibir_ajuda() {
+    cat <<'EOF'
+Admin Toolkit CLI (ATK)
+Ferramenta de linha de comando para administração e manutenção de servidores Linux.
+
+Uso:
+  ./atk          Inicializa a aplicação e abre a TUI
+  ./atk --help   Exibe esta ajuda
+  ./atk --version Exibe a versão da aplicação
+
+Argumentos não reconhecidos apresentam mensagem de erro e orientação de uso.
+EOF
+}
+
+exibir_versao() {
+    if [[ ! -f "$VERSION_FILE" ]]; then
+        echo "Erro: arquivo de versão não encontrado." >&2
+        exit 1
+    fi
+    VERSION="$(<"$VERSION_FILE")"
+    printf 'Admin Toolkit CLI v%s\n' "$VERSION"
+}
+
+main() {
+    case "${1:-}" in
+        --help|-h)
+            exibir_ajuda
+            exit 0
+            ;;
+        --version|-v)
+            exibir_versao
+            exit 0
+            ;;
+        "")
+            # Sem argumentos: inicializa a aplicação e abre a TUI
+            # A TUI será implementada nos próximos tickets
+            echo "Inicializando a TUI..." >&2
+            ;;
+        *)
+            echo "Erro: argumento não reconhecido: ${1}" >&2
+            echo "Use './atk --help' para orientação de uso." >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
