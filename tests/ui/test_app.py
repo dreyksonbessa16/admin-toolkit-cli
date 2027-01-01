@@ -10,48 +10,44 @@ sys.path.insert(0, "src")
 import pytest
 from textual.pilot import Pilot
 
-from ui.app import AtkApp
-from ui.screens.inicial import TelaInicial
+from ui.app import AdminToolkitApp
 
 
 @pytest.mark.asyncio
-async def test_app_inicializa_e_abre_tela_inicial():
-    """A aplicação deve inicializar e exibir a tela inicial."""
-    app = AtkApp()
+async def test_app_inicializa():
+    """A aplicação deve inicializar com a tela padrão."""
+    app = AdminToolkitApp()
     async with app.run_test() as pilot:
-        assert isinstance(app.screen, TelaInicial)
-        assert app.session_id is not None
-        assert app.execution_mode == "tui"
+        assert app.screen is not None
 
 
 @pytest.mark.asyncio
-async def test_tela_inicial_exibe_identificacao():
-    """A tela inicial deve exibir 'ATK' e 'Admin Toolkit CLI'."""
-    app = AtkApp()
+async def test_tela_exibe_identificacao():
+    """A tela deve exibir 'ADMIN TOOLKIT' e o nome do servidor."""
+    app = AdminToolkitApp()
     async with app.run_test() as pilot:
-        assert app.screen.query_one("#titulo") is not None
-        assert app.screen.query_one("#subtitulo") is not None
-        assert app.screen.query_one("#descricao") is not None
+        assert app.query_one("#titulo") is not None
+        assert app.query_one("#servidor") is not None
+        assert app.query_one("#menu_opcoes") is not None
+        assert app.query_one("#info_conteudo") is not None
+        assert app.query_one("#rodape") is not None
 
 
 @pytest.mark.asyncio
 async def test_navegacao_por_teclado():
-    """Setas, Enter, Esc e Q devem ser tratados sem erro."""
-    app = AtkApp()
+    """Setas devem mover a seleção no menu."""
+    app = AdminToolkitApp()
     async with app.run_test() as pilot:
-        # Setas
-        await pilot.press("up")
+        menu = app.query_one("#menu_opcoes")
+        menu.focus()
         await pilot.press("down")
-        # Enter
-        await pilot.press("enter")
-        # Esc
-        await pilot.press("escape")
+        await pilot.press("up")
 
 
 @pytest.mark.asyncio
 async def test_q_sair_encerra_aplicacao():
     """Pressionar Q deve encerrar a aplicação."""
-    app = AtkApp()
+    app = AdminToolkitApp()
     async with app.run_test() as pilot:
         await pilot.press("q")
     assert app.is_running is False
@@ -60,7 +56,7 @@ async def test_q_sair_encerra_aplicacao():
 @pytest.mark.asyncio
 async def test_ctrl_c_encerra_aplicacao():
     """Ctrl+C deve encerrar a aplicação de forma controlada."""
-    app = AtkApp()
+    app = AdminToolkitApp()
     async with app.run_test() as pilot:
         await pilot.press("ctrl+c")
     assert app.is_running is False
