@@ -154,10 +154,6 @@ class AtkApp(App[None]):
 
         return resultado
 
-    def action_sair(self) -> None:
-        """Encerra a aplicação de forma controlada."""
-        self.exit()
-
 
 def main() -> None:
     """Ponto de entrada da interface."""

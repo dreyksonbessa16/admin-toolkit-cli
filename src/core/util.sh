@@ -4,12 +4,8 @@
 # Prioriza compatibilidade com Bash (não impõe POSIX sh, pois todo o núcleo é Bash).
 # Não contém regras específicas de funcionalidades.
 
-# Verifica se um comando está disponível no PATH.
-atk_util_command_exists() {
-    command -v "$1" >/dev/null 2>&1
-}
-
 # Gera um identificador de sessão único baseado em data/hora e PID.
+# (Verificação de comandos disponíveis fica em validation.sh: atk_command_exists.)
 atk_util_gerar_session_id() {
     local data_hora
     data_hora="$(date +%Y%m%d_%H%M%S)"
