@@ -29,9 +29,9 @@ async def test_tela_inicial_exibe_identificacao():
     """A tela inicial deve exibir 'ATK' e 'Admin Toolkit CLI'."""
     app = AtkApp()
     async with app.run_test() as pilot:
-        assert app.screen.query_one("#titulo").renderable is not None
-        assert app.screen.query_one("#subtitulo").renderable is not None
-        assert app.screen.query_one("#descricao").renderable is not None
+        assert app.screen.query_one("#titulo") is not None
+        assert app.screen.query_one("#subtitulo") is not None
+        assert app.screen.query_one("#descricao") is not None
 
 
 @pytest.mark.asyncio

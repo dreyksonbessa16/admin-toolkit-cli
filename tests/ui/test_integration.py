@@ -26,9 +26,12 @@ async def test_executar_comando_bash_retorna_resultado():
 @pytest.mark.asyncio
 async def test_variaveis_de_ambiente_estao_definidas():
     """ATK_SESSION_ID, ATK_LOG_FILE e ATK_EXECUTION_MODE devem estar no ambiente."""
+    os.environ["ATK_SESSION_ID"] = "teste_sessao_123"
+    os.environ["ATK_LOG_FILE"] = "/tmp/teste.log"
+    os.environ["ATK_EXECUTION_MODE"] = "tui"
     app = AtkApp()
     async with app.run_test() as pilot:
-        assert app.session_id != "desconhecida" or os.environ.get("ATK_SESSION_ID") is not None
+        assert app.session_id == "teste_sessao_123"
         assert app.execution_mode == "tui"
 
 

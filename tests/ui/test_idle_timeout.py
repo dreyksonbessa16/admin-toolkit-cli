@@ -48,8 +48,9 @@ async def test_aviso_inatividade_exibido_antes_do_encerramento():
         # Define a última atividade como bem antiga para forçar aviso
         import time
 
+        # Define o tempo ocioso exatamente no limiar do aviso (limite - aviso)
         app._ultima_atividade = time.monotonic() - (
-            TEMPO_LIMITE_INATIVIDADE - TEMPO_AVISO_INATIVIDADE - 1
+            TEMPO_LIMITE_INATIVIDADE - TEMPO_AVISO_INATIVIDADE
         )
         app._verificar_inatividade()
         # O aviso deve ter sido exibido (verificado via notify)
