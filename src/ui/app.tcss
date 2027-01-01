@@ -1,15 +1,23 @@
 /* Admin Toolkit — Estilos da TUI */
 
+/* Tema escuro fixo */
+Screen {
+    background: #101820;
+    overflow: hidden;
+}
+
 /* Contêiner principal */
 #container_principal {
     background: #101820;
-    padding: 1 2;
+    height: 1fr;
+    width: 100%;
 }
 
 /* Cabeçalho */
 #cabecalho {
     height: 3;
-    align: left middle;
+    width: 100%;
+    padding: 0 2;
 }
 
 #titulo {
@@ -24,56 +32,87 @@
     text-align: right;
 }
 
-/* Linhas horizontais */
-#linha1,
-#linha2 {
+/* Linhas horizontais — 100% da largura útil */
+#linha_superior,
+#linha_inferior {
     height: 1;
+    width: 100%;
     color: #3D4D5C;
+    margin: 0;
 }
 
-/* Corpo: dois painéis lado a lado */
+/* Corpo: menu à esquerda, informações à direita */
 #corpo {
     height: 1fr;
-    align: center middle;
+    width: 100%;
 }
 
-#painel_esquerdo,
+/* Painel esquerdo — Menu */
+#painel_esquerdo {
+    width: 28;
+    height: 1fr;
+    padding: 0 1;
+    margin: 0 1;
+    border: round #3D4D5C;
+}
+
+#painel_esquerdo:focus-within {
+    border: round #3A8A74;
+}
+
+/* Menu OptionList — sem estilos padrão do Textual */
+#menu_opcoes {
+    width: 1fr;
+    height: 1fr;
+    border: none;
+    background: transparent;
+    background-tint: transparent;
+    padding: 0;
+}
+
+#menu_opcoes > .option-list--option-highlighted,
+#menu_opcoes:focus > .option-list--option-highlighted {
+    background: transparent;
+    color: #65D6AD;
+    text-style: bold;
+}
+
+#menu_opcoes > .option-list--option-hover {
+    background: #17232D;
+}
+
+/* Painel direito — Informações */
 #painel_direito {
     width: 1fr;
     height: 1fr;
-    border: round #3D4D5C;
     padding: 0 1;
     margin: 0 1;
+    border: round #3D4D5C;
 }
 
-#painel_esquerdo {
-    border-left: round #3A8A74;
+#painel_direito:focus-within {
+    border: round #3A8A74;
 }
 
-/* Títulos dos painéis */
-.titulo_painel {
-    color: #EDEDED;
-    text-style: bold;
-    height: 1;
-    margin-bottom: 1;
-}
-
-/* Menu (OptionList) */
-#menu_opcoes {
+/* Container de informações com rolagem vertical */
+#container_info {
+    width: 1fr;
     height: 1fr;
+    overflow-y: auto;
 }
 
-/* Item selecionado do menu — cor de destaque sem fundo */
-#menu_opcoes > OptionList > ListItem.-highlight {
-    color: #65D6AD;
-    text-style: bold;
-    background: transparent;
+/* Conteúdo de informações */
+#info_conteudo {
+    width: 1fr;
+    height: auto;
+    padding: 1 0;
 }
 
 /* Rodapé */
 #rodape {
     color: #8A98A6;
     height: 1;
-    margin-top: 1;
+    width: 100%;
+    padding: 0 2;
     text-align: left;
 }
