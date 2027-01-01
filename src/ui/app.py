@@ -16,6 +16,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
+from typing import Optional
 
 from pathlib import Path
 from textual.app import App, ComposeResult
@@ -23,6 +25,13 @@ from textual.containers import Container
 from textual.widgets import Header, Footer, Static
 
 from ui.screens.inicial import TelaInicial
+
+# Tempo padrão de inatividade antes do encerramento (15 minutos).
+TEMPO_LIMITE_INATIVIDADE = 15 * 60  # segundos
+# Tempo antes do encerramento para exibir aviso (1 minuto).
+TEMPO_AVISO_INATIVIDADE = 60  # segundos
+# Intervalo de verificação da inatividade (30 segundos).
+INTERVALO_VERIFICACAO_INATIVIDADE = 30  # segundos
 
 
 class AtkApp(App[None]):
@@ -44,6 +53,9 @@ class AtkApp(App[None]):
         self.session_id = os.environ.get("ATK_SESSION_ID", "desconhecida")
         self.log_file = os.environ.get("ATK_LOG_FILE", "desconhecido")
         self.execution_mode = os.environ.get("ATK_EXECUTION_MODE", "tui")
+        self._ultima_atividade: Optional[float] = None
+        self._timer_idle = None
+        self._aviso_exibido = False
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
@@ -54,8 +66,56 @@ class AtkApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        """Ao montar, muda para a tela inicial."""
+        """Ao montar, muda para a tela inicial e inicia o controle de inatividade."""
         self.push_screen(TelaInicial())
+        self._registrar_atividade()
+        self._timer_idle = self.set_interval(
+            INTERVALO_VERIFICACAO_INATIVIDADE, self._verificar_inatividade
+        )
+
+    def _registrar_atividade(self) -> None:
+        """Registra uma interação real do usuário, reiniciando o contador de inatividade."""
+        self._ultima_atividade = time.monotonic()
+        self._aviso_exibido = False
+
+    def _verificar_inatividade(self) -> None:
+        """Verifica se o tempo de inatividade excedeu o limite e encerra se necessário."""
+        if self._ultima_atividade is None:
+            return
+
+        tempo_ocioso = time.monotonic() - self._ultima_atividade
+
+        if tempo_ocioso >= TEMPO_LIMITE_INATIVIDADE:
+            duracao = int(tempo_ocioso)
+            self.notify(
+                f"Sessão encerrada por inatividade ({duracao}s sem interação)",
+                severity="error",
+                timeout=5,
+            )
+            self.exit()
+            return
+
+        if (
+            not self._aviso_exibido
+            and tempo_ocioso >= TEMPO_LIMITE_INATIVIDADE - TEMPO_AVISO_INATIVIDADE
+        ):
+            segundos_restantes = int(
+                TEMPO_LIMITE_INATIVIDADE - tempo_ocioso
+            )
+            self.notify(
+                f"Sessão será encerrada por inatividade em {segundos_restantes}s",
+                severity="warning",
+                timeout=10,
+            )
+            self._aviso_exibido = True
+
+    def on_key(self, event) -> None:
+        """Registra atividade apenas em pressionamento real de teclas."""
+        self._registrar_atividade()
+
+    def action_sair(self) -> None:
+        """Encerra a aplicação de forma controlada."""
+        self.exit()
 
     def executar_comando_bash(self, script: str, *args: str) -> subprocess.CompletedProcess:
         """Chama um script Bash por subprocesso, passando argumentos como array.
