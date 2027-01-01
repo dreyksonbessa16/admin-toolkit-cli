@@ -7,6 +7,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION_FILE="${SCRIPT_DIR}/VERSION"
+CORE_DIR="${SCRIPT_DIR}/src/core"
 
 exibir_ajuda() {
     cat <<'EOF'
@@ -42,9 +43,17 @@ main() {
             exit 0
             ;;
         "")
-            # Sem argumentos: inicializa a aplicação e abre a TUI
-            # A TUI será implementada nos próximos tickets
-            echo "Inicializando a TUI..." >&2
+            # Sem argumentos: inicializa o núcleo e abre a TUI.
+            # Carrega o bootstrap do núcleo (valida pré-requisitos e prepara logs).
+            # shellcheck source=./src/core/bootstrap.sh
+            source "${CORE_DIR}/bootstrap.sh"
+
+            if ! atk_bootstrap; then
+                exit 1
+            fi
+
+            # A TUI será implementada nos próximos tickets (Python + Textual).
+            echo "Núcleo inicializado. Pronto para abrir a TUI (implementação nos próximos tickets)." >&2
             ;;
         *)
             echo "Erro: argumento não reconhecido: ${1}" >&2
