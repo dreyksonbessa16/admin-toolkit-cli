@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Admin Toolkit CLI (ATK) — ponto de entrada único
-# Uso: ./atk [--help | --version]
+# Uso: ./atk [comando | --help | --version]
 
 set -euo pipefail
 
@@ -15,9 +15,10 @@ Admin Toolkit CLI (ATK)
 Ferramenta de linha de comando para administração e manutenção de servidores Linux.
 
 Uso:
-  ./atk          Inicializa a aplicação e abre a TUI
-  ./atk --help   Exibe esta ajuda
-  ./atk --version Exibe a versão da aplicação
+  ./atk                 Inicializa a aplicação e abre a TUI
+  ./atk visao-geral     Exibe informações detalhadas do sistema
+  ./atk --help          Exibe esta ajuda
+  ./atk --version       Exibe a versão da aplicação
 
 Argumentos não reconhecidos apresentam mensagem de erro e orientação de uso.
 EOF
@@ -41,6 +42,11 @@ main() {
         --version|-v)
             exibir_versao
             exit 0
+            ;;
+        visao-geral)
+            # Executa o script de informações do sistema diretamente
+            # Não é uma "ferramenta" administrativa, mas sim um utilitário de consulta
+            bash "${CORE_DIR}/info-sistema.sh"
             ;;
         "")
             # Sem argumentos: inicializa o núcleo e abre a TUI.

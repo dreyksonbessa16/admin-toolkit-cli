@@ -18,11 +18,12 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
+from rich.table import Table
+from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, ScrollableContainer
-from textual.widgets import OptionList, Static, Rule, Label
+from textual.widgets import OptionList, Static, Rule
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -199,6 +200,27 @@ def obter_placa_video() -> str:
     return "Indisponível"
 
 
+def obter_segunda_placa_video() -> str:
+    try:
+        resultado = subprocess.run(
+            ["lspci"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        placas = [
+            linha.split(":", 2)[2].strip()
+            for linha in resultado.stdout.splitlines()
+            if any(palavra in linha.lower() for palavra in ["vga", "3d", "display"])
+            and len(linha.split(":", 2)) >= 3
+        ]
+        if len(placas) >= 2:
+            return placas[1]
+    except Exception:
+        pass
+    return "Indisponível"
+
+
 def cor_por_percentual(percentual: float) -> str:
     """Retorna cor hexadecimal baseada no percentual de uso."""
     if percentual <= 70:
@@ -221,7 +243,7 @@ def barra_uso(percentual: float, largura: int = 20) -> str:
 def obter_informacoes_sistema() -> dict:
     """Coleta todas as informações do sistema em um dicionário."""
     return {
-        "sistema_operacional": obter_nome_so(),
+        "sistema_operacional": ler_linha_arquivo("/etc/os-release", "PRETTY_NAME="),
         "kernel": obter_versao_kernel(),
         "tempo_ligado": obter_tempo_ligado(),
         "ssh_texto": obter_status_ssh()[0],
@@ -231,9 +253,81 @@ def obter_informacoes_sistema() -> dict:
         "memoria_texto": obter_memoria()[0],
         "memoria_percentual": obter_memoria()[1],
         "placa_video": obter_placa_video(),
+        "placa_video_2": obter_segunda_placa_video(),
         "disco_texto": obter_disco()[0],
         "disco_percentual": obter_disco()[1],
+        "firmware": ler_linha_arquivo("/sys/class/dmi/id/bios_version", ""),
+        "build_so": ler_linha_arquivo("/etc/os-release", "BUILD_ID="),
+        "tipo_so": _obter_tipo_so(),
+        "gnome": _obter_versao_gnome(),
+        "janelas": _obter_sistema_janelas(),
     }
+
+
+def ler_linha_arquivo_seguro(caminho: str, padrao: str = "") -> str:
+    """Lê uma linha de arquivo que começa com o padrão especificado."""
+    try:
+        with open(caminho, "r", encoding="utf-8", errors="ignore") as f:
+            for linha in f:
+                if linha.startswith(padrao):
+                    return linha.split("=", 1)[1].strip().strip('"')
+    except Exception:
+        pass
+    return "Indisponível"
+
+
+def _obter_tipo_so() -> str:
+    try:
+        tipo_maquina = subprocess.run(
+            ["uname", "-m"], capture_output=True, text=True, timeout=3
+        ).stdout.strip()
+        if tipo_maquina in ("x86_64", "amd64"):
+            return "64-bit"
+        elif tipo_maquina in ("i386", "i686"):
+            return "32-bit"
+        else:
+            return tipo_maquina or "Indisponível"
+    except Exception:
+        return "Indisponível"
+
+
+def _obter_versao_gnome() -> str:
+    try:
+        resultado = subprocess.run(
+            ["gnome-shell", "--version"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        return resultado.stdout.strip().replace("GNOME Shell ", "") or "Indisponível"
+    except Exception:
+        return "Indisponível"
+
+
+def _obter_sistema_janelas() -> str:
+    janelas = os.environ.get("XDG_SESSION_TYPE", "") or "Indisponível"
+    if janelas == "Indisponível":
+        try:
+            resultado = subprocess.run(
+                [
+                    "loginctl",
+                    "show-session",
+                    "$(loginctl | grep -i seat | head -n1 | awk '{print $1}')",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                shell=True,
+            )
+            for linha in resultado.stdout.splitlines():
+                if linha.startswith("Type="):
+                    janelas = linha.split("=", 1)[1].strip()
+                    break
+        except Exception:
+            pass
+    if not janelas or janelas == "Indisponível":
+        janelas = "Indisponível"
+    return janelas
 
 
 class AdminToolkitApp(App[None]):
@@ -304,84 +398,229 @@ class AdminToolkitApp(App[None]):
         conteudo = self.query_one("#info_conteudo", Static)
 
         if item == "Visão geral":
-            info = obter_informacoes_sistema()
-            conteudo.update(self._montar_relatorio(info))
+            conteudo.update(self._montar_relatorio())
         else:
             conteudo.update(
                 f"[bold {COR_DESTAQUE}]{item.upper()}[/]\n\nEm construção"
             )
 
-    def _montar_relatorio(self, info: dict) -> str:
-        """Monta o relatório de sistema com duas seções e duas colunas."""
-        linhas: list[str] = []
+    def _montar_relatorio(self) -> Table:
+        """Monta o relatório de sistema com as seções HARDWARE e SOFTWARE."""
 
-        # Seção SISTEMA
-        linhas.append(f"[bold {COR_DESTAQUE}]SISTEMA[/]")
-        linhas.append("")
+        # ── Coleta de dados ──────────────────────────────────────
 
-        # Sistema operacional
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Sistema operacional[/]"
-            f"  [{COR_VALOR[1:]}]{info['sistema_operacional']}[/]"
-        )
-        # Kernel
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Kernel[/]"
-            f"  [{COR_VALOR[1:]}]{info['kernel']}[/]"
-        )
-        # Tempo ligado
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Tempo ligado[/]"
-            f"  [{COR_VALOR[1:]}]{info['tempo_ligado']}[/]"
-        )
-        # SSH
-        ssh_texto = info["ssh_texto"]
-        ssh_cor = info["ssh_cor"]
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]SSH[/]"
-            f"  [{ssh_cor[1:]}]● {ssh_texto}[/]"
-        )
-        linhas.append("")
+        nome_so = ler_linha_arquivo("/etc/os-release", "PRETTY_NAME=")
+        if not nome_so:
+            nome_so = "Indisponível"
 
-        # Seção HARDWARE
-        linhas.append(f"[bold {COR_DESTAQUE}]HARDWARE[/]")
-        linhas.append("")
+        try:
+            resultado_kernel = subprocess.run(
+                ["uname", "-r"], capture_output=True, text=True, timeout=3
+            )
+            kernel = resultado_kernel.stdout.strip() or "Indisponível"
+        except Exception:
+            kernel = "Indisponível"
 
-        # Modelo
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Modelo[/]"
-            f"  [{COR_VALOR[1:]}]{info['modelo_hardware']}[/]"
-        )
-        # Processador
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Processador[/]"
-            f"  [{COR_VALOR[1:]}]{info['processador']}[/]"
-        )
-        # Memória com barra
-        mem_texto = info["memoria_texto"]
-        mem_pct = info["memoria_percentual"]
-        mem_barra = barra_uso(mem_pct)
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Memória[/]"
-            f"  [{COR_VALOR[1:]}]{mem_texto}[/]\n"
-            f"  [{COR_VALOR[1:]}]{mem_barra}[/]"
-        )
-        # Placa de vídeo
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Placa de vídeo[/]"
-            f"  [{COR_VALOR[1:]}]{info['placa_video']}[/]"
-        )
-        # Disco com barra
-        disco_texto = info["disco_texto"]
-        disco_pct = info["disco_percentual"]
-        disco_barra = barra_uso(disco_pct)
-        linhas.append(
-            f"[#{COR_TEXTO_SECUNDARIO[1:]}]Disco[/]"
-            f"  [{COR_VALOR[1:]}]{disco_texto}[/]\n"
-            f"  [{COR_VALOR[1:]}]{disco_barra}[/]"
-        )
+        try:
+            with open("/proc/uptime", "r") as f:
+                segundos = float(f.read().split()[0])
+            dias = int(segundos // 86400)
+            horas = int((segundos % 86400) // 3600)
+            minutos = int((segundos % 3600) // 60)
+            partes = []
+            if dias > 0:
+                partes.append(f"{dias} dia{'s' if dias > 1 else ''}")
+            if horas > 0:
+                partes.append(f"{horas} hora{'s' if horas > 1 else ''}")
+            if minutos > 0 or not partes:
+                partes.append(f"{minutos} minuto{'s' if minutos > 1 else ''}")
+            tempo_ligado = " ".join(partes) if partes else "0 minutos"
+        except Exception:
+            tempo_ligado = "Indisponível"
 
-        return "\n".join(linhas)
+        try:
+            resultado_ssh = subprocess.run(
+                ["systemctl", "is-active", "ssh"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if resultado_ssh.returncode == 0 and resultado_ssh.stdout.strip() == "active":
+                ssh_texto = "Ativo"
+                ssh_cor = COR_VERDE
+            else:
+                ssh_texto = "Inativo"
+                ssh_cor = COR_VERMELHO
+        except Exception:
+            ssh_texto = "Indisponível"
+            ssh_cor = COR_VERMELHO
+
+        try:
+            with open("/sys/class/dmi/id/product_name", "r") as f:
+                modelo_hardware = f.read().strip() or "Indisponível"
+        except Exception:
+            modelo_hardware = "Indisponível"
+
+        try:
+            with open("/proc/cpuinfo", "r") as f:
+                for linha in f:
+                    if linha.startswith("model name"):
+                        processador_nome = linha.split(":", 1)[1].strip()
+                        break
+                else:
+                    processador_nome = "Indisponível"
+        except Exception:
+            processador_nome = "Indisponível"
+
+        try:
+            import os as _os
+            nucleos = _os.cpu_count() or 1
+        except Exception:
+            nucleos = 1
+        processador_completo = f"{processador_nome} × {nucleos}"
+
+        try:
+            import psutil
+            memoria = psutil.virtual_memory()
+            usado_gb = memoria.used / (1024 ** 3)
+            total_gb = memoria.total / (1024 ** 3)
+            memoria_percentual = memoria.percent
+            memoria_texto = f"{usado_gb:.1f} GB / {total_gb:.1f} GB"
+        except Exception:
+            memoria_texto = "Indisponível"
+            memoria_percentual = 0.0
+
+        try:
+            resultado_lspci = subprocess.run(
+                ["lspci"], capture_output=True, text=True, timeout=5
+            )
+            placas_video = []
+            for linha in resultado_lspci.stdout.splitlines():
+                if any(
+                    p in linha.lower()
+                    for p in ["vga", "3d", "display"]
+                ):
+                    partes = linha.split(":", 2)
+                    if len(partes) >= 3:
+                        placas_video.append(partes[2].strip())
+            placa_video_1 = placas_video[0] if len(placas_video) >= 1 else "Indisponível"
+            placa_video_2 = placas_video[1] if len(placas_video) >= 2 else "Indisponível"
+        except Exception:
+            placa_video_1 = "Indisponível"
+            placa_video_2 = "Indisponível"
+
+        try:
+            uso = shutil.disk_usage("/")
+            usado_gb = uso.used / (1024 ** 3)
+            total_gb = uso.total / (1024 ** 3)
+            disco_percentual = (uso.used / uso.total) * 100
+            disco_texto = f"{usado_gb:.1f} GB / {total_gb:.1f} GB"
+        except Exception:
+            disco_texto = "Indisponível"
+            disco_percentual = 0.0
+
+        try:
+            with open("/sys/class/dmi/id/bios_version", "r") as f:
+                firmware = f.read().strip() or "Indisponível"
+        except Exception:
+            firmware = "Indisponível"
+
+        build_so = ler_linha_arquivo("/etc/os-release", "BUILD_ID=")
+        if not build_so:
+            build_so = "Indisponível"
+
+        try:
+            tipo_maquina = subprocess.run(
+                ["uname", "-m"], capture_output=True, text=True, timeout=3
+            ).stdout.strip()
+            if tipo_maquina in ("x86_64", "amd64"):
+                tipo_so_str = "64-bit"
+            elif tipo_maquina in ("i386", "i686"):
+                tipo_so_str = "32-bit"
+            else:
+                tipo_so_str = tipo_maquina or "Indisponível"
+        except Exception:
+            tipo_so_str = "Indisponível"
+
+        try:
+            resultado_gnome = subprocess.run(
+                ["gnome-shell", "--version"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            gnome_versao = (
+                resultado_gnome.stdout.strip().replace("GNOME Shell ", "")
+                or "Indisponível"
+            )
+        except Exception:
+            gnome_versao = "Indisponível"
+
+        janelas = os.environ.get("XDG_SESSION_TYPE", "") or "Indisponível"
+        if janelas == "Indisponível":
+            try:
+                resultado_sessao = subprocess.run(
+                    [
+                        "loginctl",
+                        "show-session",
+                        "$(loginctl | grep -i seat | head -n1 | awk '{print $1}')",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    shell=True,
+                )
+                for linha in resultado_sessao.stdout.splitlines():
+                    if linha.startswith("Type="):
+                        janelas = linha.split("=", 1)[1].strip()
+                        break
+            except Exception:
+                pass
+        if not janelas or janelas == "Indisponível":
+            janelas = "Indisponível"
+
+        # ── Monta o relatório com Table.grid ──────────────────────
+
+        tabela = Table.grid(padding=(0, 1))
+        tabela.add_column("rotulo", style=f"#{COR_TEXTO_SECUNDARIO[1:]}", width=18)
+        tabela.add_column("valor", style=f"#{COR_VALOR[1:]}")
+
+        # ── Seção HARDWARE ──────────────────────────────────────
+
+        tabela.add_row(
+            Text(f"INFORMAÇÕES DE HARDWARE", style=f"bold {COR_DESTAQUE}"), ""
+        )
+        tabela.add_row("", "")
+
+        tabela.add_row("Modelo", modelo_hardware)
+        tabela.add_row("Memória", memoria_texto)
+        if memoria_percentual > 0:
+            tabela.add_row("", f"{barra_uso(memoria_percentual)}")
+        tabela.add_row("Processador", processador_completo)
+        tabela.add_row("Placa de vídeo", placa_video_1)
+        if placa_video_2 != "Indisponível":
+            tabela.add_row("Placa de vídeo 1", placa_video_2)
+        tabela.add_row("Disco", disco_texto)
+        if disco_percentual > 0:
+            tabela.add_row("", f"{barra_uso(disco_percentual)}")
+        tabela.add_row("", "")
+
+        # ── Seção SOFTWARE ──────────────────────────────────────
+
+        tabela.add_row(
+            Text(f"INFORMAÇÕES DE SOFTWARE", style=f"bold {COR_DESTAQUE}"), ""
+        )
+        tabela.add_row("", "")
+
+        tabela.add_row("Firmware", firmware)
+        tabela.add_row("Sistema operacional", nome_so)
+        tabela.add_row("Build", build_so)
+        tabela.add_row("Tipo", tipo_so_str)
+        tabela.add_row("GNOME", gnome_versao)
+        tabela.add_row("Janela", janelas)
+        tabela.add_row("Kernel", kernel)
+
+        return tabela
 
 
     def executar_comando_bash(self, script: str, *args: str):
@@ -417,3 +656,4 @@ AtkApp = AdminToolkitApp
 
 if __name__ == "__main__":
     main()
+

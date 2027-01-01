@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
-# info-sistema.sh — Coleta informações do sistema (hardware e software)
-# Implementa a função de "Visão geral" do Admin Toolkit CLI.
-# Retorna informações estruturadas para exibição na TUI.
+# info-sistema.sh — Utilitário de coleta de informações do sistema
+#
+# Não é uma "ferramenta" administrativa. É um utilitário de consulta
+# que gera o relatório System Details Report.
+# É chamado diretamente pelo entrypoint ./atk visao-geral.
 
 set -euo pipefail
 
@@ -10,7 +12,7 @@ set -euo pipefail
 
 obter_valor_arquivo() {
     local arquivo="$1"
-    local padrao="${2:-}"
+    local padrao="$2"
     if [[ -f "${arquivo}" && -n "${padrao}" ]]; then
         grep -E "${padrao}" "${arquivo}" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"' || echo "(null)"
     else
@@ -23,62 +25,73 @@ obter_linha_comando() {
     ${comando} 2>/dev/null | head -n1 || echo "(null)"
 }
 
-# ── Coleta de informações de hardware ───────────────────────────────
+obter_todos_linhas_comando() {
+    local comando="$1"
+    ${comando} 2>/dev/null || echo "(null)"
+}
+
+# ── Informações de hardware ───────────────────────────────────────
 
 obter_modelo_hardware() {
-    # Tenta várias fontes para o modelo de hardware
     local modelo
     modelo="$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)"
     if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
         modelo="$(obter_linha_comando "dmidecode -s system-product-name 2>/dev/null")"
     fi
-    if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
-        modelo="$(obter_linha_comando "lshw -class system 2>/dev/null | grep -i product | head -n1 | sed 's/.*product: //'")"
-    fi
     echo "${modelo:-(null)}"
 }
 
-obter_memoria() {
-    local memoria
-    memoria="$(free -h 2>/dev/null | grep -i mem | awk '{print $2}' || true)"
-    if [[ -z "${memoria}" ]]; then
-        memoria="$(grep -i MemTotal /proc/meminfo 2>/dev/null | awk '{print $2, $3}' || true)"
-    fi
-    echo "${memoria:-(null)}"
-}
-
-obter_processador() {
-    local processador
-    processador="$(obter_linha_comando "lscpu 2>/dev/null | grep -i 'model name' | head -n1 | sed 's/.*: //'")"
-    if [[ -z "${processador}" || "${processador}" == "(null)" ]]; then
-        processador="$(grep -i 'model name' /proc/cpuinfo 2>/dev/null | head -n1 | cut -d: -f2- | sed 's/^ //')"
-    fi
-    # Conta núcleos
-    local nucleos
-    nucleos="$(nproc 2>/dev/null || echo "1")"
-    echo "${processador} × ${nucleos}"
-}
-
-obter_graficos() {
-    local graficos
-    graficos="$(obter_linha_comando "lspci 2>/dev/null | grep -i -E 'vga|3d|display' | head -n1 | sed 's/.*: //'")"
-    local graficos_adicionais
-    graficos_adicionais="$(obter_linha_comando "lspci 2>/dev/null | grep -i -E 'vga|3d|display' | sed -n '2p' | sed 's/.*: //'")"
-    if [[ -n "${graficos_adicionais}" && "${graficos_adicionais}" != "(null)" ]]; then
-        echo "${graficos}
-${graficos_adicionais}"
+obter_memoria_gi() {
+    local memoria_bytes
+    memoria_bytes="$(grep -i MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}' || echo "0")"
+    if [[ "${memoria_bytes}" == "0" ]]; then
+        echo "(null)"
     else
-        echo "${graficos:-(null)}"
+        local memoria_gib
+        memoria_gib="$(awk -v bytes="${memoria_bytes}" 'BEGIN { printf "%.1f", bytes / 1024 / 1024 }')"
+        echo "${memoria_gib} GiB"
+    fi
+}
+
+obter_processador_completo() {
+    local modelo nucleos
+    modelo="$(grep -i 'model name' /proc/cpuinfo 2>/dev/null | head -n1 | cut -d: -f2- | sed 's/^ //')"
+    if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
+        modelo="$(obter_linha_comando "lscpu 2>/dev/null | grep -i 'model name' | head -n1 | sed 's/.*: //'")"
+    fi
+    nucleos="$(nproc 2>/dev/null || echo "1")"
+    echo "${modelo:-(null)} × ${nucleos}"
+}
+
+obter_placas_video() {
+    local placas
+    placas="$(obter_linha_comando "lspci 2>/dev/null | grep -i -E 'vga|3d|display' | sed 's/.*: //'")"
+    if [[ -z "${placas}" || "${placas}" == "(null)" ]]; then
+        echo "(null)"
+        echo "(null)"
+        return
+    fi
+
+    local placa1 placa2
+    placa1="$(echo "${placas}" | head -n1)"
+    placa2="$(echo "${placas}" | sed -n '2p')"
+
+    echo "${placa1}"
+    if [[ -n "${placa2}" && "${placa2}" != "(null)" ]]; then
+        echo "${placa2}"
+    else
+        echo "(null)"
     fi
 }
 
 obter_capacidade_disco() {
     local capacidade
-    capacidade="$(obter_linha_comando "lsblk -d -o SIZE 2>/dev/null | grep -v SIZE | head -n1")"
+    capacidade="$(df -h / 2>/dev/null | tail -n1 | awk '{print $2}' || true)"
     if [[ -z "${capacidade}" || "${capacidade}" == "(null)" ]]; then
-        capacidade="$(obter_linha_comando 'df -h / 2>/dev/null | tail -n1 | awk "{print \$2}"')"
+        echo "(null)"
+    else
+        echo "${capacidade}"
     fi
-    echo "${capacidade:-(null)}"
 }
 
 obter_versao_firmware() {
@@ -90,30 +103,33 @@ obter_versao_firmware() {
     echo "${firmware:-(null)}"
 }
 
-# ── Coleta de informações de software ───────────────────────────────
+# ── Informações de software ───────────────────────────────────────
 
 obter_nome_so() {
     obter_valor_arquivo /etc/os-release '^PRETTY_NAME='
 }
 
 obter_build_so() {
-    obter_valor_arquivo /etc/os-release '^BUILD_ID=' || echo "(null)"
+    obter_valor_arquivo /etc/os-release '^BUILD_ID='
 }
 
 obter_tipo_so() {
     local tipo
-    tipo="$(obter_valor_arquivo /etc/os-release '^ID=')"
-    if [[ "${tipo}" == "(null)" ]]; then
-        tipo="$(uname -s 2>/dev/null || echo "(null)")"
+    tipo="$(uname -m 2>/dev/null || echo "(null)")"
+    if [[ "${tipo}" == "x86_64" || "${tipo}" == "amd64" ]]; then
+        echo "64-bit"
+    elif [[ "${tipo}" == "i386" || "${tipo}" == "i686" ]]; then
+        echo "32-bit"
+    else
+        echo "${tipo}"
     fi
-    echo "${tipo}"
 }
 
 obter_versao_gnome() {
     local gnome
-    gnome="$(obter_linha_comando "gnome-shell --version 2>/dev/null | sed 's/GNOME Shell //'")"
+    gnome="$(gnome-shell --version 2>/dev/null | sed 's/GNOME Shell //' || true)"
     if [[ -z "${gnome}" || "${gnome}" == "(null)" ]]; then
-        gnome="$(obter_linha_comando "dpkg -l gnome-shell 2>/dev/null | grep -i gnome-shell | awk '{print $3}'")"
+        gnome="$(dpkg -l gnome-shell 2>/dev/null | grep -i gnome-shell | awk '{print $3}' || true)"
     fi
     echo "${gnome:-(null)}"
 }
@@ -122,7 +138,7 @@ obter_sistema_janelas() {
     local janelas
     janelas="$(echo "${XDG_SESSION_TYPE:-}" 2>/dev/null || true)"
     if [[ -z "${janelas}" || "${janelas}" == "(null)" ]]; then
-        janelas="$(obter_linha_comando "loginctl show-session \$(loginctl | grep -i seat | head -n1 | awk '{print \$1}') 2>/dev/null | grep -i Type | cut -d= -f2")"
+        janelas="$(loginctl show-session "$(loginctl 2>/dev/null | grep -i seat | head -n1 | awk '{print $1}')" 2>/dev/null | grep -i Type | cut -d= -f2 || true)"
     fi
     echo "${janelas:-(null)}"
 }
@@ -141,11 +157,12 @@ gerar_relatorio() {
     local data_atual
     data_atual="$(obter_data_atual)"
 
-    local modelo_hardware memoria processador graficos capacidade_disco
+    local modelo_hardware memoria processador placa1 placa2 capacidade_disco
     modelo_hardware="$(obter_modelo_hardware)"
-    memoria="$(obter_memoria)"
-    processador="$(obter_processador)"
-    graficos="$(obter_graficos)"
+    memoria="$(obter_memoria_gi)"
+    processador="$(obter_processador_completo)"
+    placa1="$(obter_placas_video | head -n1)"
+    placa2="$(obter_placas_video | sed -n '2p')"
     capacidade_disco="$(obter_capacidade_disco)"
 
     local firmware nome_so build_so tipo_so gnome janelas kernel
@@ -168,7 +185,8 @@ gerar_relatorio() {
 - **Hardware Model:**                              ${modelo_hardware}
 - **Memory:**                                      ${memoria}
 - **Processor:**                                   ${processador}
-- **Graphics:**                                    ${graficos}
+- **Graphics:**                                    ${placa1}
+- **Graphics 1:**                                  ${placa2}
 - **Disk Capacity:**                               ${capacidade_disco}
 
 ## Software Information:
