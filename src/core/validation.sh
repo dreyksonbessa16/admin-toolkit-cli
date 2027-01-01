@@ -107,6 +107,11 @@ atk_validar_prerequisitos() {
         erros=$((erros + 1))
     fi
 
+    # Detecção dinâmica de ferramentas (arquivo central, conforme história 33 da spec).
+    if ! atk_ferramentas_verificar_todas "núcleo" "${ATK_FERRAMENTAS_NUCLEO[@]}"; then
+        erros=$((erros + 1))
+    fi
+
     if (( erros > 0 )); then
         echo "Falha na validação de ${erros} pré-requisito(s). Corrija os itens acima antes de iniciar a TUI." >&2
         return 1
