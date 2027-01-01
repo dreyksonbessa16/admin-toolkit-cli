@@ -19,8 +19,8 @@ async def test_executar_comando_bash_retorna_resultado():
     app = AtkApp()
     async with app.run_test() as pilot:
         resultado = app.executar_comando_bash("dispatcher.sh", "comando_inexistente")
-        # dispatcher.sh sempre retorna 0 com mensagem de "não implementado"
-        assert resultado.returncode == 0
+        # dispatcher.sh retorna 127 (comando não implementado)
+        assert resultado.returncode == 127
 
 
 @pytest.mark.asyncio

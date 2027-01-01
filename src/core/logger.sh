@@ -4,6 +4,15 @@
 # Grava eventos estruturados (um objeto JSON por linha) usando jq como serializador.
 # Nunca registra senhas, tokens, chaves privadas ou credenciais.
 
+set -euo pipefail
+
+# Função auxiliar para resolver caminhos de arquivos em src/core/.
+atk_core_path() {
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    printf '%s/%s' "${script_dir}" "$1"
+}
+
 # shellcheck source=./common.sh
 source "$(atk_core_path common.sh)"
 # shellcheck source=./config.sh

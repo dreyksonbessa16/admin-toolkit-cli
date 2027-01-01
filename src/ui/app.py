@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import time
 from typing import Optional
 
@@ -23,6 +22,7 @@ from pathlib import Path
 from textual.app import App, ComposeResult
 from textual.containers import Container
 from textual.widgets import Header, Footer, Static
+from textual.events import Key
 
 from ui.screens.inicial import TelaInicial
 
@@ -109,12 +109,14 @@ class AtkApp(App[None]):
             )
             self._aviso_exibido = True
 
-    def on_key(self, event) -> None:
+    def on_key(self, event: Key) -> None:
         """Registra atividade apenas em pressionamento real de teclas."""
         self._registrar_atividade()
 
     def action_sair(self) -> None:
         """Encerra a aplicação de forma controlada."""
+        if self._timer_idle is not None:
+            self._timer_idle.stop()
         self.exit()
 
     def executar_comando_bash(self, script: str, *args: str) -> subprocess.CompletedProcess:
@@ -130,6 +132,14 @@ class AtkApp(App[None]):
         """
         project_root = os.environ.get("ATK_PROJECT_ROOT", ".")
         caminho_script = os.path.join(project_root, "src", "core", script)
+
+        if not os.path.isfile(caminho_script):
+            self.notify(
+                f"Script '{script}' não encontrado em {caminho_script}",
+                severity="error",
+                timeout=5,
+            )
+            raise FileNotFoundError(f"Script não encontrado: {caminho_script}")
 
         ambiente = os.environ.copy()
         ambiente["ATK_SESSION_ID"] = self.session_id

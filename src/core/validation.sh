@@ -4,8 +4,12 @@
 # Valida pré-requisitos antes da inicialização da TUI.
 # Quando um pré-requisito está ausente ou incompatível, exibe instruções de instalação.
 
+set -euo pipefail
+
 # shellcheck source=./config.sh
 source "$(atk_core_path config.sh)"
+# shellcheck source=./ferramentas.sh
+source "$(atk_core_path ferramentas.sh)"
 
 # Verifica se um comando está disponível no PATH.
 atk_command_exists() {
@@ -25,10 +29,6 @@ atk_validate_python3() {
 
 # Valida se a versão do Python atende ao mínimo exigido (3.10).
 atk_validate_python_version() {
-    if ! atk_command_exists python3; then
-        return 1
-    fi
-
     local version_output
     version_output="$(python3 --version 2>&1)" || {
         echo "Erro: não foi possível determinar a versão do Python." >&2
