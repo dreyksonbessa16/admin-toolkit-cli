@@ -21,3 +21,6 @@ test-results/
 coverage/
 *.test-output
 bats.log
+__pycache__/
+*.egg-info/
+.venv/

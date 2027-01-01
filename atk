@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#
+# Admin Toolkit CLI (ATK) — ponto de entrada único
+# Uso: ./atk [--help | --version]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION_FILE="${SCRIPT_DIR}/VERSION"
+CORE_DIR="${SCRIPT_DIR}/src/core"
+
+exibir_ajuda() {
+    cat <<'EOF'
+Admin Toolkit CLI (ATK)
+Ferramenta de linha de comando para administração e manutenção de servidores Linux.
+
+Uso:
+  ./atk          Inicializa a aplicação e abre a TUI
+  ./atk --help   Exibe esta ajuda
+  ./atk --version Exibe a versão da aplicação
+
+Argumentos não reconhecidos apresentam mensagem de erro e orientação de uso.
+EOF
+}
+
+exibir_versao() {
+    if [[ ! -f "$VERSION_FILE" ]]; then
+        echo "Erro: arquivo de versão não encontrado." >&2
+        exit 1
+    fi
+    VERSION="$(<"$VERSION_FILE")"
+    printf 'Admin Toolkit CLI v%s\n' "$VERSION"
+}
+
+main() {
+    case "${1:-}" in
+        --help|-h)
+            exibir_ajuda
+            exit 0
+            ;;
+        --version|-v)
+            exibir_versao
+            exit 0
+            ;;
+        "")
+            # Sem argumentos: inicializa o núcleo e abre a TUI.
+            # Carrega o bootstrap do núcleo (valida pré-requisitos e prepara logs).
+            # shellcheck source=./src/core/bootstrap.sh
+            source "${CORE_DIR}/bootstrap.sh"
+
+            if ! atk_bootstrap; then
+                exit 1
+            fi
+
+            # Propaga variáveis de sessão para a interface Python.
+            export ATK_SESSION_ID="${ATK_SESSION_ID:-}"
+            export ATK_LOG_FILE="${ATK_LOG_FILE:-}"
+            export ATK_EXECUTION_MODE="tui"
+            export ATK_PROJECT_ROOT="${ATK_PROJECT_ROOT:-}"
+
+            # Inicializa a TUI (Python + Textual).
+            # Usa o Python do venv se existir, senão usa o python3 do sistema.
+            if [[ -x "${SCRIPT_DIR}/.venv/bin/python3" ]]; then
+                PYTHON_EXEC="${SCRIPT_DIR}/.venv/bin/python3"
+            else
+                PYTHON_EXEC="python3"
+            fi
+            export PYTHONPATH="${SCRIPT_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
+            "${PYTHON_EXEC}" "${SCRIPT_DIR}/src/ui/main.py"
+            ;;
+        *)
+            echo "Erro: argumento não reconhecido: ${1}" >&2
+            echo "Use './atk --help' para orientação de uso." >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

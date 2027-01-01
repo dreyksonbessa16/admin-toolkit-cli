@@ -1,0 +1,28 @@
+[project]
+name = "admin-toolkit-cli"
+version = "0.1.0"
+description = "Ferramenta de linha de comando para administração e manutenção de servidores Linux."
+requires-python = ">=3.10"
+dependencies = [
+    "textual>=0.86.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ui*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/ui"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
