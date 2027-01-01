@@ -31,3 +31,8 @@ atk_core_path() {
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     printf '%s/%s' "${script_dir}" "$1"
 }
+
+# Carrega o catálogo de ferramentas disponíveis (detecção dinâmica).
+atk_carregar_ferramentas() {
+    source "$(atk_core_path ferramentas.sh)"
+}
