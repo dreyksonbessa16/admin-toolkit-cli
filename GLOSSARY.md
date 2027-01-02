@@ -11,6 +11,7 @@ Vocabulário de domínio usado na documentação, issues, ADRs e código deste p
 | **Núcleo** | Camada funcional implementada em Bash. Responsável por operações administrativas, regras de negócio, validações e utilitários. |
 | **Interface** / **TUI** | Camada de apresentação implementada em Python com Textual. Responsável exclusivamente por renderização, navegação por teclado, telas e componentes visuais. Não implementa regras de negócio. |
 | **Dispatcher** | Componente do núcleo (`dispatcher.sh`) que encaminha comandos para os respectivos scripts ou operações do Bash. |
+| **Ferramenta administrativa** | Script Bash de operação ou consulta entrega a entrega, localizado em `src/ferramentas/` (ex.: `visao-geral.sh`). Distinto de `src/core/ferramentas.sh`, que lista os pré-requisitos externos do ambiente. |
 | **Logger** | Sistema centralizado de logs (`logger.sh`). Grava eventos estruturados em JSONL, um por linha. |
 | **Sessão TUI** | Um único arquivo de log gerado a cada inicialização da interface. Todas as operações da sessão usam o mesmo identificador de sessão. |
 | **Execução CLI** | Cada execução independente de linha de comando gera seu próprio arquivo de log, com identificador que permite distinguir execuções simultâneas. |

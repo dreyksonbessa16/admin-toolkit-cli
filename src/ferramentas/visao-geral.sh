@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 #
-# info-sistema.sh — Utilitário de coleta de informações do sistema
+# visao-geral.sh — Ferramenta de consulta de informações do sistema
 #
-# Não é uma "ferramenta" administrativa. É um utilitário de consulta
-# que gera o relatório System Details Report.
-# É chamado diretamente pelo entrypoint ./atk visao-geral.
-# Gera o relatório em formato JSON.
+# Gera o relatório de visão geral do sistema em formato JSON.
+# É chamada diretamente pelo entrypoint ./atk visao-geral.
 
 set -euo pipefail
 

@@ -8,6 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION_FILE="${SCRIPT_DIR}/VERSION"
 CORE_DIR="${SCRIPT_DIR}/src/core"
+FERRAMENTAS_DIR="${SCRIPT_DIR}/src/ferramentas"
 
 exibir_ajuda() {
     cat <<'EOF'
@@ -44,9 +45,8 @@ main() {
             exit 0
             ;;
         visao-geral)
-            # Executa o script de informações do sistema diretamente (saída JSON)
-            # Não é uma "ferramenta" administrativa, mas sim um utilitário de consulta
-            bash "${CORE_DIR}/info-sistema.sh"
+            # Executa a ferramenta de visão geral do sistema (saída JSON)
+            bash "${FERRAMENTAS_DIR}/visao-geral.sh"
             ;;
         "")
             # Sem argumentos: inicializa o núcleo e abre a TUI.
