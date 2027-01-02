@@ -19,20 +19,6 @@ obter_valor_arquivo() {
     fi
 }
 
-obter_linha_comando() {
-    local comando="$1"
-    eval "${comando}" 2>/dev/null | head -n1 || echo "(null)"
-}
-
-json_escape() {
-    local s="$1"
-    s="${s//\\/\\\\}"
-    s="${s//\"/\\\"}"
-    s="${s//$'\n'/\\n}"
-    s="${s//$'\t'/\\t}"
-    echo "${s}"
-}
-
 # ── Informações de hardware ───────────────────────────────────────
 
 obter_modelo_hardware() {
@@ -47,7 +33,7 @@ obter_modelo_hardware() {
         modelo="$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)"
     fi
     if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
-        modelo="$(obter_linha_comando "dmidecode -s system-product-name 2>/dev/null")"
+        modelo="$(dmidecode -s system-product-name 2>/dev/null | head -n1 || true)"
     fi
     echo "${fabricante:+${fabricante} }${modelo:-(null)}"
 }
@@ -66,9 +52,9 @@ obter_memoria_gi() {
 
 obter_processador_completo() {
     local modelo nucleos
-    modelo="$(grep -i 'model name' /proc/cpuinfo 2>/dev/null | head -n1 | cut -d: -f2- | sed 's/^ //')"
+    modelo="$(grep -i 'model name' /proc/cpuinfo 2>/dev/null | head -n1 | cut -d: -f2- | sed 's/^ //' || true)"
     if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
-        modelo="$(obter_linha_comando "lscpu 2>/dev/null | grep -i 'model name' | head -n1 | sed 's/.*: //'")"
+        modelo="$(lscpu 2>/dev/null | grep -i 'model name' | head -n1 | sed 's/.*: //' || true)"
     fi
     nucleos="$(nproc 2>/dev/null || echo "1")"
     echo "${modelo:-(null)} × ${nucleos}"
@@ -119,7 +105,7 @@ obter_versao_firmware() {
     local firmware
     firmware="$(cat /sys/class/dmi/id/bios_version 2>/dev/null || true)"
     if [[ -z "${firmware}" || "${firmware}" == "(null)" ]]; then
-        firmware="$(obter_linha_comando "dmidecode -s bios-version 2>/dev/null")"
+        firmware="$(dmidecode -s bios-version 2>/dev/null | head -n1 || true)"
     fi
     echo "${firmware:-(null)}"
 }
@@ -156,10 +142,13 @@ obter_versao_gnome() {
 }
 
 obter_sistema_janelas() {
-    local janelas
+    local janelas sessao_id
     janelas="$(echo "${XDG_SESSION_TYPE:-}" 2>/dev/null || true)"
     if [[ -z "${janelas}" || "${janelas}" == "(null)" ]]; then
-        janelas="$(loginctl show-session "$(loginctl 2>/dev/null | grep -i seat | head -n1 | awk '{print $1}')" 2>/dev/null | grep -i Type | cut -d= -f2 || true)"
+        sessao_id="$(loginctl 2>/dev/null | grep -i seat | head -n1 | awk '{print $1}' || true)"
+        if [[ -n "${sessao_id}" ]]; then
+            janelas="$(loginctl show-session "${sessao_id}" 2>/dev/null | grep '^Type=' | cut -d= -f2 || true)"
+        fi
     fi
     echo "${janelas:-(null)}"
 }
@@ -234,12 +223,13 @@ gerar_relatorio() {
     local data_atual
     data_atual="$(obter_data_atual)"
 
-    local modelo_hardware memoria processador placa1 placa2 capacidade_disco
+    local modelo_hardware memoria processador placas_video placa1 placa2 capacidade_disco
     modelo_hardware="$(obter_modelo_hardware)"
     memoria="$(obter_memoria_gi)"
     processador="$(obter_processador_completo)"
-    placa1="$(obter_placas_video | head -n1)"
-    placa2="$(obter_placas_video | sed -n '2p')"
+    placas_video="$(obter_placas_video)"
+    placa1="$(echo "${placas_video}" | head -n1)"
+    placa2="$(echo "${placas_video}" | sed -n '2p')"
     capacidade_disco="$(obter_capacidade_disco)"
 
     local firmware nome_so build_so tipo_so gnome janelas kernel tempo_ligado ssh_status
@@ -253,34 +243,48 @@ gerar_relatorio() {
     tempo_ligado="$(obter_tempo_ligado)"
     ssh_status="$(obter_status_ssh)"
 
-    cat <<EOF
-{
-  "report_details": {
-    "date_generated": "$(json_escape "${data_atual}")"
-  },
-  "hardware": {
-    "model": "$(json_escape "${modelo_hardware}")",
-    "memory": "$(json_escape "${memoria}")",
-    "processor": "$(json_escape "${processador}")",
-    "graphics": "$(json_escape "${placa1}")",
-    "graphics_1": "$(json_escape "${placa2}")",
-    "disk_capacity": "$(json_escape "${capacidade_disco}")"
-  },
-  "software": {
-    "firmware_version": "$(json_escape "${firmware}")",
-    "os_name": "$(json_escape "${nome_so}")",
-    "os_build": "$(json_escape "${build_so}")",
-    "os_type": "$(json_escape "${tipo_so}")",
-    "gnome_version": "$(json_escape "${gnome}")",
-    "windowing_system": "$(json_escape "${janelas}")",
-    "kernel_version": "$(json_escape "${kernel}")"
-  },
-  "system_info": {
-    "uptime": "$(json_escape "${tempo_ligado}")",
-    "ssh": "$(json_escape "${ssh_status}")"
-  }
-}
-EOF
+    # Serialização com jq garante escape correto de caracteres de controle (ADR-0002)
+    jq -n \
+        --arg date "${data_atual}" \
+        --arg model "${modelo_hardware}" \
+        --arg memory "${memoria}" \
+        --arg processor "${processador}" \
+        --arg graphics "${placa1}" \
+        --arg graphics_1 "${placa2}" \
+        --arg disk_capacity "${capacidade_disco}" \
+        --arg firmware "${firmware}" \
+        --arg os_name "${nome_so}" \
+        --arg os_build "${build_so}" \
+        --arg os_type "${tipo_so}" \
+        --arg gnome_version "${gnome}" \
+        --arg windowing_system "${janelas}" \
+        --arg kernel_version "${kernel}" \
+        --arg uptime "${tempo_ligado}" \
+        --arg ssh "${ssh_status}" \
+        '{
+            report_details: {date_generated: $date},
+            hardware: {
+                model: $model,
+                memory: $memory,
+                processor: $processor,
+                graphics: $graphics,
+                graphics_1: $graphics_1,
+                disk_capacity: $disk_capacity
+            },
+            software: {
+                firmware_version: $firmware,
+                os_name: $os_name,
+                os_build: $os_build,
+                os_type: $os_type,
+                gnome_version: $gnome_version,
+                windowing_system: $windowing_system,
+                kernel_version: $kernel_version
+            },
+            system_info: {
+                uptime: $uptime,
+                ssh: $ssh
+            }
+        }'
 }
 
 # ── Execução ────────────────────────────────────────────────────────

@@ -47,11 +47,6 @@ TEMPO_AVISO_INATIVIDADE = 60
 LARGURA_ROTULO = 22
 
 
-def escape_markup(texto: str) -> str:
-    """Escapa colchetes para evitar interpretação como tags Rich."""
-    return texto.replace("[", "\\[").replace("]", "\\]")
-
-
 # ── MENU ────────────────────────────────────────────────────────────
 
 MENU_ITENS = [
@@ -63,14 +58,6 @@ MENU_ITENS = [
     "Serviços",
     "Logs",
 ]
-
-
-def largura_terminal() -> int:
-    """Retorna a largura atual do terminal em colunas."""
-    try:
-        return shutil.get_terminal_size().columns
-    except Exception:
-        return 80
 
 
 # ── Coleta de informações do sistema ────────────────────────────────
@@ -90,14 +77,6 @@ def ler_linha_arquivo(caminho: str, padrao: str) -> str:
 
 def obter_nome_so() -> str:
     return ler_linha_arquivo("/etc/os-release", "PRETTY_NAME=")
-
-
-def obter_versao_kernel() -> str:
-    try:
-        resultado = subprocess.run(["uname", "-r"], capture_output=True, text=True, timeout=3)
-        return resultado.stdout.strip() or "Indisponível"
-    except Exception:
-        return "Indisponível"
 
 
 def obter_tempo_ligado() -> str:
@@ -216,11 +195,6 @@ def obter_placas_video() -> list[str]:
         return []
 
 
-def obter_placa_video() -> str:
-    placas = obter_placas_video()
-    return placas[0] if placas else "Indisponível"
-
-
 def obter_memoria() -> tuple[str, float]:
     """Retorna (texto_formatado, percentual_uso)."""
     try:
@@ -287,16 +261,22 @@ def obter_sessao() -> str:
     if sessao != "Indisponível":
         return sessao
     try:
-        resultado_sessao = subprocess.run(
-            ["loginctl", "show-session", "$(loginctl | grep -i seat | head -n1 | awk '{print $1}')"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-            shell=True,
+        lista = subprocess.run(
+            ["loginctl"], capture_output=True, text=True, timeout=3, check=False
         )
-        for linha in resultado_sessao.stdout.splitlines():
-            if linha.startswith("Type="):
-                return linha.split("=", 1)[1].strip() or "Indisponível"
+        for linha in lista.stdout.splitlines():
+            colunas = linha.split()
+            if len(colunas) > 1 and "seat" in linha.lower():
+                detalhe = subprocess.run(
+                    ["loginctl", "show-session", colunas[0], "--property=Type"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                )
+                tipo = detalhe.stdout.strip().split("=", 1)[-1].strip()
+                if tipo:
+                    return tipo
     except Exception:
         pass
     return "Indisponível"
@@ -309,13 +289,6 @@ def cor_por_percentual(percentual: float) -> str:
     if percentual <= 90:
         return COR_AMARELO
     return COR_VERMELHO
-
-
-def barra_uso(percentual: float, largura: int = 24) -> str:
-    """Retorna uma barra de uso como string (com markup Rich)."""
-    preenchidos = max(0, min(largura, int(largura * percentual / 100)))
-    cor = cor_por_percentual(percentual)
-    return f"[{cor[1:]}]{'━' * preenchidos}[/]{'━' * (largura - preenchidos)} {percentual:.0f}%"
 
 
 def barra_uso_texto(percentual: float, largura: int = 24) -> Text:
@@ -340,7 +313,6 @@ class AdminToolkitApp(App[None]):
         self.execution_mode = os.environ.get("ATK_EXECUTION_MODE", "tui")
         self.selected_index = 0
         self._atualizando_menu = False
-        self._timer_idle = None
 
     def compose(self) -> ComposeResult:
         yield Container(
@@ -441,7 +413,9 @@ class AdminToolkitApp(App[None]):
 
     def executar_comando_bash(self, script: str, *args: str) -> subprocess.CompletedProcess:
         """Executa um script Bash do núcleo com as variáveis de sessão do ATK."""
-        project_root = os.environ.get("ATK_PROJECT_ROOT", ".")
+        project_root = os.environ.get("ATK_PROJECT_ROOT") or str(
+            Path(__file__).resolve().parents[2]
+        )
         caminho_script = os.path.join(project_root, "src", "core", script)
         ambiente = os.environ.copy()
         ambiente["ATK_SESSION_ID"] = self.session_id
