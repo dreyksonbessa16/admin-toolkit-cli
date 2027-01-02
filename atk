@@ -16,8 +16,7 @@ Ferramenta de linha de comando para administração e manutenção de servidores
 
 Uso:
   ./atk                 Inicializa a aplicação e abre a TUI
-  ./atk visao-geral     Exibe informações detalhadas do sistema
-  ./atk visao-geral --json  Exibe informações em formato JSON
+  ./atk visao-geral     Exibe informações detalhadas do sistema em JSON
   ./atk --help          Exibe esta ajuda
   ./atk --version       Exibe a versão da aplicação
 
@@ -45,13 +44,9 @@ main() {
             exit 0
             ;;
         visao-geral)
-            # Executa o script de informações do sistema diretamente
+            # Executa o script de informações do sistema diretamente (saída JSON)
             # Não é uma "ferramenta" administrativa, mas sim um utilitário de consulta
-            if [[ "${2:-}" == "--json" ]]; then
-                bash "${CORE_DIR}/info-sistema.sh" --json
-            else
-                bash "${CORE_DIR}/info-sistema.sh"
-            fi
+            bash "${CORE_DIR}/info-sistema.sh"
             ;;
         "")
             # Sem argumentos: inicializa o núcleo e abre a TUI.

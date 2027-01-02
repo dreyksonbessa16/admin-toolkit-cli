@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# Testes do info-sistema.sh — coleta de informações do sistema.
+# Testes do info-sistema.sh — coleta de informações do sistema em JSON.
 #
 
 load 'test_helper/common'
@@ -9,105 +9,60 @@ load 'test_helper/common'
     [ -x "src/core/info-sistema.sh" ]
 }
 
-@test "info-sistema.sh gera relatório com cabeçalho System Details Report" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
+@test "info-sistema.sh gera JSON válido" {
+    run bash src/core/info-sistema.sh
     [ "$status" -eq 0 ]
-    [[ "$output" == *"# System Details Report"* ]]
+    echo "$output" | jq -e . >/dev/null
 }
 
-@test "info-sistema.sh inclui seção Hardware Information" {
+@test "gerar_relatorio inclui report_details.date_generated" {
     run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"## Hardware Information"* ]]
+    data="$(echo "$output" | jq -r '.report_details.date_generated')"
+    [ -n "$data" ]
+    [ "$data" != "null" ]
 }
 
-@test "info-sistema.sh inclui seção Software Information" {
+@test "gerar_relatorio inclui campos de hardware" {
     run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"## Software Information"* ]]
+    for campo in model memory processor graphics graphics_1 disk_capacity; do
+        valor="$(echo "$output" | jq -r ".hardware.${campo}")"
+        [ "$valor" != "null" ]
+    done
 }
 
-@test "info-sistema.sh inclui Hardware Model" {
+@test "gerar_relatorio inclui campos de software" {
     run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"**Hardware Model:**"* ]]
+    for campo in firmware_version os_name os_build os_type gnome_version windowing_system kernel_version; do
+        valor="$(echo "$output" | jq -r ".software.${campo}")"
+        [ "$valor" != "null" ]
+    done
 }
 
-@test "info-sistema.sh inclui Memory" {
+@test "gerar_relatorio inclui system_info.uptime e system_info.ssh" {
     run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"**Memory:**"* ]]
+    [ "$(echo "$output" | jq -r '.system_info.uptime')" != "null" ]
+    [ "$(echo "$output" | jq -r '.system_info.ssh')" != "null" ]
 }
 
-@test "info-sistema.sh inclui Processor" {
+@test "kernel_version inclui o nome do kernel" {
     run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"**Processor:**"* ]]
+    [[ "$(echo "$output" | jq -r '.software.kernel_version')" == Linux\ * ]]
 }
 
-@test "info-sistema.sh inclui Graphics" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
+@test "./atk visao-geral retorna JSON válido" {
+    run ./atk visao-geral
     [ "$status" -eq 0 ]
-    [[ "$output" == *"**Graphics:**"* ]]
+    echo "$output" | jq -e . >/dev/null
 }
 
-@test "info-sistema.sh inclui Disk Capacity" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
+@test "./atk --help não anuncia --json" {
+    run ./atk --help
     [ "$status" -eq 0 ]
-    [[ "$output" == *"**Disk Capacity:**"* ]]
-}
-
-@test "info-sistema.sh inclui Firmware Version" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**Firmware Version:**"* ]]
-}
-
-@test "info-sistema.sh inclui OS Name" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**OS Name:**"* ]]
-}
-
-@test "info-sistema.sh inclui OS Build" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**OS Build:**"* ]]
-}
-
-@test "info-sistema.sh inclui OS Type" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**OS Type:**"* ]]
-}
-
-@test "info-sistema.sh inclui GNOME Version" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**GNOME Version:**"* ]]
-}
-
-@test "info-sistema.sh inclui Windowing System" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**Windowing System:**"* ]]
-}
-
-@test "info-sistema.sh inclui Kernel Version" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**Kernel Version:**"* ]]
-}
-
-@test "info-sistema.sh inclui Date generated" {
-    run bash -c 'source src/core/info-sistema.sh && gerar_relatorio'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"**Date generated:**"* ]]
-}
-
-@test "dispatcher.sh encaminha info-sistema com código 0" {
-    run bash -c 'source src/core/dispatcher.sh && atk_dispatcher_encaminhar info-sistema; echo $?'
-    [ "$status" -eq 0 ]
-    [ "${lines[-1]}" = "0" ]
-    [[ "${lines[0]}" == *"# System Details Report"* ]]
+    [[ "$output" != *"--json"* ]]
+    [[ "$output" == *"./atk visao-geral"* ]]
 }

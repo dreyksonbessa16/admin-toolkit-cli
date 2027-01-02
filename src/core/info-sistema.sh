@@ -5,7 +5,7 @@
 # Não é uma "ferramenta" administrativa. É um utilitário de consulta
 # que gera o relatório System Details Report.
 # É chamado diretamente pelo entrypoint ./atk visao-geral.
-# Suporta --json para saída em formato JSON.
+# Gera o relatório em formato JSON.
 
 set -euo pipefail
 
@@ -24,6 +24,15 @@ obter_valor_arquivo() {
 obter_linha_comando() {
     local comando="$1"
     eval "${comando}" 2>/dev/null | head -n1 || echo "(null)"
+}
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\t'/\\t}"
+    echo "${s}"
 }
 
 # ── Informações de hardware ───────────────────────────────────────
@@ -55,14 +64,6 @@ obter_memoria_gi() {
         memoria_gib="$(awk -v bytes="${memoria_bytes}" 'BEGIN { printf "%.1f", bytes / 1024 / 1024 }')"
         echo "${memoria_gib} GiB"
     fi
-}
-
-obter_memoria_bytes() {
-    grep -i MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}' || echo "0"
-}
-
-obter_memoria_usada_bytes() {
-    grep -i MemAvailable /proc/meminfo 2>/dev/null | awk '{print $2}' || echo "0"
 }
 
 obter_processador_completo() {
@@ -114,14 +115,6 @@ obter_capacidade_disco() {
     else
         echo "${capacidade}"
     fi
-}
-
-obter_capacidade_disco_bytes() {
-    df -B1 / 2>/dev/null | tail -n1 | awk '{print $2}' || echo "0"
-}
-
-obter_capacidade_disco_usada_bytes() {
-    df -B1 / 2>/dev/null | tail -n1 | awk '{print $3}' || echo "0"
 }
 
 obter_versao_firmware() {
@@ -237,7 +230,7 @@ obter_status_ssh() {
     fi
 }
 
-# ── Geração do relatório ────────────────────────────────────────────
+# ── Geração do relatório (JSON) ─────────────────────────────────────
 
 gerar_relatorio() {
     local data_atual
@@ -261,65 +254,6 @@ gerar_relatorio() {
     kernel="$(obter_versao_kernel)"
     tempo_ligado="$(obter_tempo_ligado)"
     ssh_status="$(obter_status_ssh)"
-
-    cat <<EOF
-# System Details Report
----
-
-## Report details
-- **Date generated:**                              ${data_atual}
-
-## Hardware Information:
-- **Hardware Model:**                              ${modelo_hardware}
-- **Memory:**                                      ${memoria}
-- **Processor:**                                   ${processador}
-- **Graphics:**                                    ${placa1}
-- **Graphics 1:**                                  ${placa2}
-- **Disk Capacity:**                               ${capacidade_disco}
-
-## Software Information:
-- **Firmware Version:**                            ${firmware}
-- **OS Name:**                                     ${nome_so}
-- **OS Build:**                                    ${build_so}
-- **OS Type:**                                     ${tipo_so}
-- **GNOME Version:**                               ${gnome}
-- **Windowing System:**                            ${janelas}
-- **Kernel Version:**                              ${kernel}
-EOF
-}
-
-gerar_json() {
-    local data_atual
-    data_atual="$(obter_data_atual)"
-
-    local modelo_hardware memoria processador placa1 placa2 capacidade_disco
-    modelo_hardware="$(obter_modelo_hardware)"
-    memoria="$(obter_memoria_gi)"
-    processador="$(obter_processador_completo)"
-    placa1="$(obter_placas_video | head -n1)"
-    placa2="$(obter_placas_video | sed -n '2p')"
-    capacidade_disco="$(obter_capacidade_disco)"
-
-    local firmware nome_so build_so tipo_so gnome janelas kernel tempo_ligado ssh_status
-    firmware="$(obter_versao_firmware)"
-    nome_so="$(obter_nome_so)"
-    build_so="$(obter_build_so)"
-    tipo_so="$(obter_tipo_so)"
-    gnome="$(obter_versao_gnome)"
-    janelas="$(obter_sistema_janelas)"
-    kernel="$(obter_versao_kernel)"
-    tempo_ligado="$(obter_tempo_ligado)"
-    ssh_status="$(obter_status_ssh)"
-
-    # Escapar strings para JSON
-    json_escape() {
-        local s="$1"
-        s="${s//\\/\\\\}"
-        s="${s//\"/\\\"}"
-        s="${s//$'\n'/\\n}"
-        s="${s//$'\t'/\\t}"
-        echo "${s}"
-    }
 
     cat <<EOF
 {
@@ -354,9 +288,5 @@ EOF
 # ── Execução ────────────────────────────────────────────────────────
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    if [[ "${1:-}" == "--json" ]]; then
-        gerar_json
-    else
-        gerar_relatorio
-    fi
+    gerar_relatorio
 fi
