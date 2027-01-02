@@ -4,7 +4,7 @@
 Layout conforme especificação:
 - Tema escuro fixo (#101820)
 - Destaque #65D6AD, bordas #3D4D5C, textos em pt-BR
-- Menu à esquerda (28 colunas fixas) com navegação ↑↓
+- Menu à esquerda (26 colunas fixas) com navegação ↑↓
 - Painel de informações à direita (1fr) com rolagem vertical
 - Cabeçalho e rodapé alinhados às bordas externas dos painéis
 - Sem Header/Footer padrão do Textual
@@ -37,7 +37,12 @@ COR_VERDE = "#65D6AD"
 COR_AMARELO = "#E5C07B"
 COR_VERMELHO = "#E06C75"
 COR_TRILHO = "#24313D"
+COR_CARTAO = "#131E28"
 COR_FUNDO = "#101820"
+
+# Mantido para retrocompatibilidade com testes existentes
+TEMPO_LIMITE_INATIVIDADE = 15 * 60
+TEMPO_AVISO_INATIVIDADE = 60
 
 
 def escape_markup(texto: str) -> str:
@@ -45,14 +50,7 @@ def escape_markup(texto: str) -> str:
     return texto.replace("[", "\\[").replace("]", "\\]")
 
 
-def _esc(texto: str) -> str:
-    return escape_markup(texto)
-
 # ── MENU ────────────────────────────────────────────────────────────
-
-# Mantido para retrocompatibilidade com testes existentes
-TEMPO_LIMITE_INATIVIDADE = 15 * 60
-TEMPO_AVISO_INATIVIDADE = 60
 
 MENU_ITENS = [
     "Visão geral",
@@ -122,7 +120,8 @@ def obter_tempo_ligado() -> str:
 
 
 def obter_status_ssh() -> tuple[str, str]:
-    """Retorna (texto, cor) para o status SSH."""
+    """Retorna (texto, cor) para o status SSH.
+    Considera ativo se ssh.service OU ssh.socket estiver ativo."""
     try:
         resultado = subprocess.run(
             ["systemctl", "is-active", "ssh"],
@@ -132,9 +131,20 @@ def obter_status_ssh() -> tuple[str, str]:
         )
         if resultado.returncode == 0 and resultado.stdout.strip() == "active":
             return "Ativo", COR_VERDE
-        return "Inativo", COR_VERMELHO
     except Exception:
-        return "Indisponível", COR_VERMELHO
+        pass
+    try:
+        resultado = subprocess.run(
+            ["systemctl", "is-active", "ssh.socket"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if resultado.returncode == 0 and resultado.stdout.strip() == "active":
+            return "Ativo", COR_VERDE
+    except Exception:
+        pass
+    return "Indisponível", COR_VERMELHO
 
 
 def obter_modelo_hardware() -> str:
@@ -150,7 +160,9 @@ def obter_processador() -> str:
         with open("/proc/cpuinfo", "r") as f:
             for linha in f:
                 if linha.startswith("model name"):
-                    return linha.split(":", 1)[1].strip()
+                    nome = linha.split(":", 1)[1].strip()
+                    nome = nome.replace("CPU @ ", " @ ")
+                    return nome
     except Exception:
         pass
     return "Indisponível"
@@ -203,7 +215,11 @@ def obter_placa_video() -> str:
             if any(palavra in linha.lower() for palavra in ["vga", "3d", "display"]):
                 partes = linha.split(":", 2)
                 if len(partes) >= 3:
-                    return partes[2].strip()
+                    nome = partes[2].strip()
+                    nome = nome.replace("Corporation ", "")
+                    nome = nome.replace("Technologies ", "")
+                    nome = nome.replace("Micro Devices ", "")
+                    return nome
     except Exception:
         pass
     return "Indisponível"
@@ -219,13 +235,16 @@ def cor_por_percentual(percentual: float) -> str:
 
 
 def barra_uso(percentual: float, largura: int = 24) -> str:
-    """Retorna uma barra de uso com caracteres ━ e trilho #24313D."""
+    """Retorna uma barra de uso como string pura (sem colchetes de markup)."""
     preenchidos = int(largura * percentual / 100)
     preenchidos = max(0, min(largura, preenchidos))
     cor = cor_por_percentual(percentual)
     cheio = "━" * preenchidos
     vazio = "━" * (largura - preenchidos)
-    return f"[{cor}]{cheio}[/]{vazio} {percentual:.0f}%"
+    # Escapa colchetes para evitar interpretação como tags Rich
+    cheio_esc = cheio.replace("[", "\\[").replace("]", "\\]")
+    vazio_esc = vazio.replace("[", "\\[").replace("]", "\\]")
+    return f"[{cor}]{cheio_esc}[/]{vazio_esc} {percentual:.0f}%"
 
 
 class AdminToolkitApp(App[None]):
@@ -235,10 +254,11 @@ class AdminToolkitApp(App[None]):
 
     def __init__(self) -> None:
         super().__init__()
-        self.selected_index = 0
         self.session_id = os.environ.get("ATK_SESSION_ID", "desconhecida")
         self.log_file = os.environ.get("ATK_LOG_FILE", "desconhecido")
         self.execution_mode = os.environ.get("ATK_EXECUTION_MODE", "tui")
+        self.selected_index = 0
+        self._timer_idle = None
 
     def compose(self) -> ComposeResult:
         yield Container(
@@ -277,11 +297,23 @@ class AdminToolkitApp(App[None]):
         self._atualizar_menu_selecao()
         menu = self.query_one("#menu_opcoes", OptionList)
         menu.highlighted = self.selected_index
+        self._timer_idle = self.set_interval(2.0, self._atualizar_info)
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         self.selected_index = event.option_index
         self._atualizar_menu_selecao()
         self._atualizar_info()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.selected_index = event.option_index
+        self._atualizar_menu_selecao()
+        self._atualizar_info()
+
+    def on_key(self, event) -> None:
+        if event.key == "q":
+            self.exit()
+        elif event.key in ("up", "down"):
+            event.stop()
 
     def _atualizar_menu_selecao(self) -> None:
         """Atualiza o prefixo '› ' no item selecionado do menu."""
@@ -295,12 +327,6 @@ class AdminToolkitApp(App[None]):
         menu.clear_options()
         menu.add_options(novas_opcoes)
         menu.highlighted = self.selected_index
-
-    def on_key(self, event) -> None:
-        if event.key == "q":
-            self.exit()
-        elif event.key in ("up", "down"):
-            event.stop()
 
     def _atualizar_info(self) -> None:
         item = MENU_ITENS[self.selected_index]
@@ -379,6 +405,7 @@ class AdminToolkitApp(App[None]):
                 for linha in f:
                     if linha.startswith("model name"):
                         processador_nome = linha.split(":", 1)[1].strip()
+                        processador_nome = processador_nome.replace("CPU @ ", " @ ")
                         break
                 else:
                     processador_nome = "Indisponível"
@@ -415,8 +442,8 @@ class AdminToolkitApp(App[None]):
             placas_video = []
             for linha in resultado_lspci.stdout.splitlines():
                 if any(
-                    p in linha.lower()
-                    for p in ["vga", "3d", "display"]
+                    palavra in linha.lower()
+                    for palavra in ["vga", "3d", "display"]
                 ):
                     partes = linha.split(":", 2)
                     if len(partes) >= 3:
@@ -503,80 +530,74 @@ class AdminToolkitApp(App[None]):
         if not janelas or janelas == "Indisponível":
             janelas = "Indisponível"
 
-        # ── Monta o relatório com Text do Rich ────────────────────
+        # ── Monta o relatório com Text puro (sem markup) ──────────────────
 
-        # Escapa colchetes em todos os valores para evitar problemas com Rich
-        def esc(s: str) -> str:
-            return escape_markup(s)
+        linhas: list[tuple[str, str]] = []  # (texto, estilo)
 
+        def linha_dupla(rotulo: str, valor: str, cor_valor: str = COR_VALOR) -> None:
+            """Adiciona uma linha de rótulo (22 chars) + valor."""
+            rotulo_formatado = f"[#{COR_TEXTO_SECUNDARIO[1:]}]{rotulo:<22}[/]"
+            valor_formatado = f"[{cor_valor[1:]}]{escape_markup(valor)}[/]"
+            linhas.append((rotulo_formatado, f"#{COR_TEXTO_SECUNDARIO[1:]}"))
+            linhas.append((valor_formatado, cor_valor))
+
+        def linha_barra(valor: str, percentual: float) -> None:
+            """Adiciona uma linha com barra de uso."""
+            rotulo_formatado = f"[#{COR_TEXTO_SECUNDARIO[1:]}]{' ' * 22}[/]"
+            barra = barra_uso(percentual)
+            linhas.append((rotulo_formatado, f"#{COR_TEXTO_SECUNDARIO[1:]}"))
+            linhas.append(("  ", COR_VALOR))
+            linhas.append((valor, cor_valor))
+            linhas.append(("  ", COR_VALOR))
+            linhas.append((barra, cor_por_percentual(percentual)))
+
+        # ── Seção HARDWARE ──────────────────────────────────────
+
+        linhas.append((f"INFORMAÇÕES DE HARDWARE", f"bold {COR_DESTAQUE}"))
+        linhas.append(("", ""))
+
+        linhas.append((f"Modelo", f"#{COR_TEXTO_SECUNDARIO[1:]}"))
+        linhas.append((escape_markup(modelo_hardware), COR_VALOR))
+        if memoria_percentual > 0:
+            linhas.append((escape_markup(memoria_texto), COR_VALOR))
+            linhas.append((f"  {barra_uso(memoria_percentual)}", cor_por_percentual(memoria_percentual)))
+        linhas.append((processador_completo, COR_VALOR))
+        linhas.append((placa_video_1, COR_VALOR))
+        if placa_video_2 != "Indisponível":
+            linhas.append((placa_video_2, COR_VALOR))
+        linhas.append((disco_texto, COR_VALOR))
+        if disco_percentual > 0:
+            linhas.append((barra_uso(disco_percentual), cor_por_percentual(disco_percentual)))
+        linhas.append(("", ""))
+
+        # ── Seção SOFTWARE ──────────────────────────────────────
+
+        linhas.append((f"INFORMAÇÕES DE SOFTWARE", f"bold {COR_DESTAQUE}"))
+        linhas.append(("", ""))
+
+        linhas.append((firmware, COR_VALOR))
+        linhas.append((nome_so, COR_VALOR))
+        if build_so:
+            linhas.append((build_so, COR_VALOR))
+        linhas.append((tipo_so_str, COR_VALOR))
+        linhas.append((gnome_versao, COR_VALOR))
+        linhas.append((janelas, COR_VALOR))
+        linhas.append((tempo_ligado, COR_VALOR))
+        linhas.append((f"● {ssh_texto}", ssh_cor))
+
+        # Junta todas as linhas em um único objeto Text
         resultado = Text()
         primeira = True
-
-        def add(texto: str, estilo: str = "") -> None:
-            nonlocal primeira
-            if primeira:
-                primeira = False
-            else:
+        for linha_texto, estilo in linhas:
+            if not primeira:
                 resultado.append("\n")
+            primeira = False
             if estilo:
-                resultado.append(texto, style=estilo)
+                resultado.append(linha_texto, style=estilo)
             else:
-                resultado.append(texto)
-
-        # Seção HARDWARE
-        add("INFORMAÇÕES DE HARDWARE", f"bold {COR_DESTAQUE}")
-        add("")
-
-        add(f"[{COR_TEXTO_SECUNDARIO[1:]}]Modelo[/]  [{COR_VALOR[1:]}]{esc(modelo_hardware)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Memória[/]  [{COR_VALOR[1:]}]{esc(memoria_texto)}[/]")
-        if memoria_percentual > 0:
-            add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]{' ' * 22}[/]  {barra_uso(memoria_percentual)}")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Processador[/]  [{COR_VALOR[1:]}]{esc(processador_completo)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Placa de vídeo[/]  [{COR_VALOR[1:]}]{esc(placa_video_1)}[/]")
-        if placa_video_2 != "Indisponível":
-            add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]{' ' * 22}[/]  [{COR_VALOR[1:]}]{esc(placa_video_2)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Disco[/]  [{COR_VALOR[1:]}]{esc(disco_texto)}[/]")
-        if disco_percentual > 0:
-            add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]{' ' * 22}[/]  {barra_uso(disco_percentual)}")
-        add("")
-
-        # Seção SOFTWARE
-        add(f"INFORMAÇÕES DE SOFTWARE", f"bold {COR_DESTAQUE}")
-        add("")
-
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Firmware[/]  [{COR_VALOR[1:]}]{esc(firmware)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Sistema operacional[/]  [{COR_VALOR[1:]}]{esc(nome_so)}[/]")
-        if build_so:
-            add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Build[/]  [{COR_VALOR[1:]}]{esc(build_so)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Tipo[/]  [{COR_VALOR[1:]}]{esc(tipo_so_str)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]GNOME[/]  [{COR_VALOR[1:]}]{esc(gnome_versao)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Sessão[/]  [{COR_VALOR[1:]}]{esc(janelas)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]Tempo ligado[/]  [{COR_VALOR[1:]}]{esc(tempo_ligado)}[/]")
-        add(f"[#{COR_TEXTO_SECUNDARIO[1:]}]SSH[/]  [{ssh_cor[1:]}]● {ssh_texto}[/]")
+                resultado.append(linha_texto)
 
         return resultado
-
-
-    def executar_comando_bash(self, script: str, *args: str):
-        """Executa um script Bash via subprocesso (retrocompatibilidade com testes)."""
-        import subprocess
-        import os
-
-        project_root = os.environ.get("ATK_PROJECT_ROOT", ".")
-        caminho_script = os.path.join(project_root, "src", "core", script)
-
-        ambiente = os.environ.copy()
-        ambiente["ATK_SESSION_ID"] = self.session_id
-        ambiente["ATK_LOG_FILE"] = self.log_file
-        ambiente["ATK_EXECUTION_MODE"] = self.execution_mode
-
-        return subprocess.run(
-            [caminho_script, *args],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=ambiente,
-        )
 
 
 def main() -> None:
@@ -590,4 +611,3 @@ AtkApp = AdminToolkitApp
 
 if __name__ == "__main__":
     main()
-
