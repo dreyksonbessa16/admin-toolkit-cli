@@ -23,7 +23,7 @@ obter_valor_arquivo() {
 
 obter_linha_comando() {
     local comando="$1"
-    ${comando} 2>/dev/null | head -n1 || echo "(null)"
+    eval "${comando}" 2>/dev/null | head -n1 || echo "(null)"
 }
 
 # ── Informações de hardware ───────────────────────────────────────
@@ -67,14 +67,24 @@ obter_processador_completo() {
     echo "${modelo:-(null)} × ${nucleos}"
 }
 
+encurtar_nome_placa() {
+    local nome="$1"
+    nome="${nome//Corporation /}"
+    nome="${nome//Technologies /}"
+    nome="${nome//Micro Devices /}"
+    nome="${nome%% (rev *}"
+    echo "${nome}"
+}
+
 obter_placas_video() {
     local placas
-    placas="$(obter_linha_comando "lspci 2>/dev/null | grep -i -E 'vga|3d|display' | sed 's/.*: //'")"
+    placas="$(lspci 2>/dev/null | grep -i -E 'vga|3d|display' | sed 's/.*: //' || true)"
     if [[ -z "${placas}" || "${placas}" == "(null)" ]]; then
         echo "(null)"
         echo "(null)"
         return
     fi
+    placas="$(echo "${placas}" | while IFS= read -r linha; do encurtar_nome_placa "${linha}"; done)"
 
     local placa1 placa2
     placa1="$(echo "${placas}" | head -n1)"
@@ -209,6 +219,11 @@ obter_status_ssh() {
     resultado="$(systemctl is-active ssh 2>/dev/null || true)"
     if [[ "${resultado}" == "active" ]]; then
         echo "Ativo"
+        return
+    fi
+    resultado="$(systemctl is-active ssh.socket 2>/dev/null || true)"
+    if [[ "${resultado}" == "active" ]]; then
+        echo "Ativo"
     else
         echo "Inativo"
     fi
@@ -266,6 +281,9 @@ EOF
 }
 
 gerar_json() {
+    local data_atual
+    data_atual="$(obter_data_atual)"
+
     local modelo_hardware memoria processador placa1 placa2 capacidade_disco
     modelo_hardware="$(obter_modelo_hardware)"
     memoria="$(obter_memoria_gi)"
