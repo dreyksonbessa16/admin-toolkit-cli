@@ -2,7 +2,7 @@
 
 ## Status
 
-Aceito
+Aceito (revisado parcialmente pelo [ADR-0007](./0007-pasta-de-ferramentas.md))
 
 ## Contexto
 
@@ -10,7 +10,7 @@ O Admin Toolkit CLI precisa de uma interface de terminal interativa (TUI) modern
 
 ## Decisão
 
-- **Bash** é a fonte de verdade das funcionalidades: operações, regras de negócio, validações e utilitários vivem em `src/core/`.
+- **Bash** é a fonte de verdade das funcionalidades: infraestrutura, regras de negócio, validações e utilitários vivem em `src/core/`; ferramentas administrativas e de consulta vivem em `src/ferramentas/` (revisão registrada no [ADR-0007](./0007-pasta-de-ferramentas.md)).
 - **Python + Textual** é responsável exclusivamente pela camada de apresentação: renderização, navegação por teclado, telas e componentes visuais.
 - A TUI nunca implementa regras de negócio nem reproduz funcionalidades do Bash. Quando precisa executar uma operação, chama o respectivo script Bash por subprocesso.
 - Os scripts Bash são executáveis diretamente pelo CLI e reutilizáveis pela TUI.

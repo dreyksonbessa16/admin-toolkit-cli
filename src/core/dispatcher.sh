@@ -19,7 +19,7 @@ source "$(atk_core_path common.sh)"
 source "$(atk_core_path config.sh)"
 
 # Encaminha um comando para o respectivo script ou operação do núcleo.
-# Atualmente não há comandos de ferramenta implementados.
+# Nenhum comando de ferramenta administrativa é implementado nesta entrega.
 atk_dispatcher_encaminhar() {
     local comando="$1"
     shift || true
