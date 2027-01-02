@@ -373,7 +373,12 @@ class AdminToolkitApp(App[None]):
             # Linha horizontal inferior
             Rule(id="linha_inferior", line_style="heavy"),
             # Rodapé
-            Static("↑↓ Navegar  •  ENTER Selecionar  •  Q Sair", id="rodape"),
+            Static(
+                f"[bold {COR_DESTAQUE}]↑↓[/] Navegar  •  "
+                f"[bold {COR_DESTAQUE}]ENTER[/] Selecionar  •  "
+                f"[bold {COR_DESTAQUE}]Q[/] / [bold {COR_DESTAQUE}]^C[/] Sair (quit)",
+                id="rodape",
+            ),
             id="container_principal",
         )
 
