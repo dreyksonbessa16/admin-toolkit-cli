@@ -29,12 +29,20 @@ obter_linha_comando() {
 # ── Informações de hardware ───────────────────────────────────────
 
 obter_modelo_hardware() {
-    local modelo
-    modelo="$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)"
+    local fabricante modelo
+    fabricante="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
+    if [[ "${fabricante}" == "${fabricante^^}" ]]; then
+        fabricante="${fabricante,,}"
+        fabricante="${fabricante^}"
+    fi
+    modelo="$(cat /sys/class/dmi/id/product_version 2>/dev/null || true)"
+    if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
+        modelo="$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)"
+    fi
     if [[ -z "${modelo}" || "${modelo}" == "(null)" ]]; then
         modelo="$(obter_linha_comando "dmidecode -s system-product-name 2>/dev/null")"
     fi
-    echo "${modelo:-(null)}"
+    echo "${fabricante:+${fabricante} }${modelo:-(null)}"
 }
 
 obter_memoria_gi() {
@@ -166,7 +174,7 @@ obter_sistema_janelas() {
 }
 
 obter_versao_kernel() {
-    uname -r 2>/dev/null || echo "(null)"
+    uname -s -r 2>/dev/null || echo "(null)"
 }
 
 obter_tempo_ligado() {

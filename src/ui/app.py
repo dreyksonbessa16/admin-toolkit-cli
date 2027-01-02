@@ -156,12 +156,22 @@ def obter_status_ssh() -> tuple[str, str]:
     return ("Inativo", COR_VERMELHO) if inativo_servico else ("Indisponível", COR_VERMELHO)
 
 
-def obter_modelo_hardware() -> str:
+def ler_arquivo_dmi(nome: str) -> str:
     try:
-        with open("/sys/class/dmi/id/product_name", "r") as f:
-            return f.read().strip() or "Indisponível"
+        with open(f"/sys/class/dmi/id/{nome}", "r") as f:
+            return f.read().strip()
     except Exception:
-        return "Indisponível"
+        return ""
+
+
+def obter_modelo_hardware() -> str:
+    """Retorna fabricante + modelo completo (ex.: Lenovo Lenovo IdeaPad S145-15IWL)."""
+    fabricante = ler_arquivo_dmi("sys_vendor")
+    if fabricante.isupper():
+        fabricante = fabricante.capitalize()
+    modelo = ler_arquivo_dmi("product_version") or ler_arquivo_dmi("product_name")
+    resultado = f"{fabricante} {modelo}".strip()
+    return resultado or "Indisponível"
 
 
 def obter_processador() -> str:
@@ -258,6 +268,16 @@ def obter_gnome_versao() -> str:
             timeout=3,
         )
         return resultado.stdout.strip().replace("GNOME Shell ", "") or "Indisponível"
+    except Exception:
+        return "Indisponível"
+
+
+def obter_verificacao_kernel() -> str:
+    try:
+        resultado = subprocess.run(
+            ["uname", "-s", "-r"], capture_output=True, text=True, timeout=3
+        )
+        return resultado.stdout.strip() or "Indisponível"
     except Exception:
         return "Indisponível"
 
@@ -514,6 +534,7 @@ class AdminToolkitApp(App[None]):
         linha_dados("Sessão", sessao)
         linha_dados("Tempo ligado", tempo_ligado)
         linha_dados("SSH", f"● {ssh_texto}", ssh_cor)
+        linha_dados("Verificação do kernel", obter_verificacao_kernel())
 
         resultado = Text()
         for i, linha in enumerate(linhas):
